@@ -10,7 +10,7 @@
 
 We build the way we host in Jamaica: you're expected, you're looked after, and you leave wanting to come back.
 
-[Website](https://nvdigitalsolutions.com) · [Writing](https://nvdigitalsolutions.com/my-two-cents/) · [NV oOS](https://github.com/nvdigitalsolutions/mcp-ai-wpoos) · [Instagram](https://instagram.com/rasta321) · [X](https://x.com/rasta321)
+[Website](https://nvdigitalsolutions.com) · [Writing](https://nvdigitalsolutions.com/my-two-cents/) · [NV oOS](https://github.com/nvdigitalsolutions/mcp-ai-wpoos) · [X](https://x.com/rasta321)
 
 </div>
 
