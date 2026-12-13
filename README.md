@@ -6,7 +6,7 @@
 
 # NV Digital Solutions
 
-**A husband-and-wife studio in Jamaica. We build websites, AI systems, and the tools underneath them.**
+**A husband-and-wife studio in USA, Jamaica, Sri Lanka. We build websites, AI systems, and the tools underneath them.**
 
 We build the way we host in Jamaica: you're expected, you're looked after, and you leave wanting to come back.
 
