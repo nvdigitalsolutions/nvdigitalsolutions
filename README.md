@@ -28,7 +28,7 @@ The studio came out of one question we kept hearing — *the website looks finis
 - **If you can't take your data and leave, it's not really yours.**
 - **Say what you mean, and mean what you say.** Life is too short to make people guess.
 - **Wi likkle but wi tallawah.** We're small, but we're strong. It's not a slogan. It's an instruction.
-- **No Problem Mon** Price is subject to change based on the attitude of the customer ;O)
+- **No Problem Mon.** Price is subject to change based on the attitude of the customer ;O)
 
 ## What we build
 
