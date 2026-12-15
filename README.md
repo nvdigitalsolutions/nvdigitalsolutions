@@ -41,7 +41,7 @@ It's built for the people we know best: independent developers, small agencies, 
 ```mermaid
 flowchart LR
     U[You] --> S[WordPress or Laravel]
-    S --> C[Chat + MCP endpoint]
+    S --> C[Chat + ACP + MCP endpoint]
     C --> R[Provider router]
     R --> P[18 model providers]
     C --> T[Tool registry]
