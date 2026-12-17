@@ -22,7 +22,6 @@ The studio came out of one question we kept hearing — *the website looks finis
 
 ## How we work
 
-- **Value over wealth.** It's easier to sleep at night when you've added something. If you chase wealth instead, you'd better find something else that fills the gap.
 - **People over pixels.** A website is not the point. The person using it is.
 - **Price the pipe, not the people.** Charge for the service, not for access to your own business.
 - **If you can't take your data and leave, it's not really yours.**
