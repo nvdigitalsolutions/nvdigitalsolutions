@@ -23,8 +23,8 @@ The studio came out of one question we kept hearing — *the website looks finis
 ## How we work
 
 - **People over pixels.** A website is not the point. The person using it is.
-- **Price the pipe, not the people.** Charge for the service, not for access to your own business.
 - **If you can't take your data and leave, it's not really yours.**
+- **Price the pipe, not the people.** Charge for the service, not for access to your own business.
 - **Say what you mean, and mean what you say.** Life is too short to make people guess.
 - **Wi likkle but wi tallawah.** We're small, but we're strong. It's not a slogan. It's an instruction.
 - **No Problem Mon.** Prices are subject to change based on the attitude of the customer ;O)
