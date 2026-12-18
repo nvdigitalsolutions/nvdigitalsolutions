@@ -44,7 +44,7 @@ flowchart LR
     C --> R[Provider router]
     R --> P[18 model providers]
     C --> T[Tool registry]
-    T --> D[Your site's data]
+    T --> D[Your data]
     T --> X[External APIs]
 ```
 
