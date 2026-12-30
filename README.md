@@ -27,7 +27,7 @@ The studio came out of one question we kept hearing — *the website looks finis
 - **Price the pipe, not the people.** Charge for the service, not for access to your own business.
 - **Say what you mean, and mean what you say.** Life is too short to make people guess.
 - **Wi likkle but wi tallawah.** We're small, but we're strong. It's not a slogan. It's an instruction.
-- **No Problem Mon.** Prices are subject to change based on the attitude of the customer ;O)
+- **No Problem.** Prices are subject to change based on the attitude of the customer ;O)
 
 ## What we build
 
