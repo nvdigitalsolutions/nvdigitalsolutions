@@ -289,6 +289,12 @@ async function main() {
   // ── Counts ──────────────────────────────────────────────────────────────
   const baseTools = toolkits.groups['toolkit:base']?.count || 0;
   const proTools = toolkits.total - baseTools;
+  if (proTools === 0) {
+    // Not fatal (a base-only checkout is a legitimate build), but in CI this
+    // means a sparse checkout lost addons/pro/includes/tools — the workflow
+    // asserts the counts before committing.
+    console.warn('warning: no Pro toolkits found — is addons/pro/includes/tools present in this checkout?');
+  }
   const counts = {
     tools: toolkits.total,
     tools_base: baseTools,

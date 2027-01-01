@@ -89,11 +89,12 @@ jobs:
           git -C nvoos sparse-checkout set \
             .agents/skills \
             .github/agents \
+            addons/pro/includes/tools \
             docs \
-            packages \
-            plugins \
             includes/tools \
-            includes/infrastructure/providers
+            includes/infrastructure/providers \
+            packages \
+            plugins
           git -C nvoos checkout --quiet
           git -C nvoos log -1 --format='NV oOS checkout %h %cs %s'
 
@@ -122,6 +123,14 @@ jobs:
             args+=(--no-live)
           fi
           node tool/build-graph.mjs "${args[@]}"
+
+      # A sparse checkout that lost a facts path (e.g. addons/pro/includes/tools)
+      # does not fail the build — it quietly collapses the counts. Stop before
+      # anything is committed or deployed when the Pro toolkits are missing.
+      - name: Assert the graph is not collapsed
+        working-directory: profile-graph
+        run: |
+          node -e 'const m = require("./site/public/data/meta.json"); if (!m.counts.toolkits || !m.counts.tools_pro) { console.error("graph is collapsed:", JSON.stringify(m.counts)); process.exit(1); } console.log("facts ok:", m.counts.toolkits, "toolkits,", m.counts.tools_pro, "pro tools,", m.counts.tools, "tools total");'
 
       - name: Render README constellation and share card
         working-directory: profile-graph
