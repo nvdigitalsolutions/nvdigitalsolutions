@@ -8,7 +8,10 @@
  * touched; a fresh README gets the block inserted before `--before` heading.
  * Source copying is explicit and mirrors only tool/, site/ (no node_modules,
  * dist or generated data), the lockfiles, profile-graph/.gitignore and the
- * workflow file.
+ * workflow file. `--readme-only` rewrites just the block; `--no-readme` updates
+ * the sources and leaves the README alone — after the first publish the block
+ * carries the workflow run's numbers, so a source-only sync must not overwrite
+ * them with a local build's counts.
  */
 
 import { cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
@@ -143,10 +146,16 @@ async function main() {
 	const meta = JSON.parse(await readFile(path.join(dataDir, 'meta.json'), 'utf8'));
 	const date = String(args.date || meta.generated_at || new Date().toISOString()).slice(0, 10);
 	const readmeOnly = Boolean(args['readme-only']);
+	const skipReadme = Boolean(args['no-readme']);
 
 	if (!readmeOnly) {
 		const copiedTo = await copySources(profileDir);
 		console.log(`sources copied → ${path.relative(process.cwd(), copiedTo)}`);
+	}
+
+	if (skipReadme) {
+		console.log('README left untouched (--no-readme)');
+		return;
 	}
 
 	const readmePath = path.join(profileDir, 'README.md');

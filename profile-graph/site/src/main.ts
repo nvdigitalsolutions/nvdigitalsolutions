@@ -683,6 +683,20 @@ async function boot(): Promise<void> {
 		railToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
 	});
 
+	// ── Window resize: keep the framed view honest ────────────────────────
+	// The initial fit is computed against the viewport at load time; without
+	// this, resizing the window (or a late layout change) leaves the graph
+	// overflowing the stage. Only re-fit while the visitor is not exploring
+	// (no selection, no search query) so a deliberate zoom is never undone.
+	let resizeTimer = 0;
+	window.addEventListener('resize', () => {
+		window.clearTimeout(resizeTimer);
+		resizeTimer = window.setTimeout(() => {
+			explorer.cy.resize();
+			if (!state.selected && !state.query) fitVisible();
+		}, 150);
+	});
+
 	// ── Initial paint ────────────────────────────────────────────────────
 	refresh();
 	fitVisible();
