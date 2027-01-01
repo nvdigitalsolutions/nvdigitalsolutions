@@ -342,33 +342,80 @@ const PROVIDER_LABELS = {
   gemini: 'Google Gemini',
   anthropic: 'Anthropic',
   ollama: 'Ollama',
-  'lm-studio': 'LM Studio',
+  lm_studio: 'LM Studio',
   huggingface: 'Hugging Face',
   cloudflare: 'Cloudflare',
   deepseek: 'DeepSeek',
   baseten: 'Baseten',
-  'digitalocean': 'DigitalOcean',
+  digitalocean: 'DigitalOcean',
   kimi: 'Kimi',
   nvidia: 'NVIDIA',
   openrouter: 'OpenRouter',
   unsloth: 'Unsloth',
   zai: 'Z.ai',
+  azure: 'Azure OpenAI',
+  embedded: 'Embedded LLM',
+  webllm: 'WebLLM',
+  typesafe: 'TypeSafe Jev',
 };
 
+const MODEL_CATALOG_PATH = 'includes/data/model-catalog.json';
+
+/** Provider slug → configured model count from the model catalog (`models[].provider`). */
+async function readCatalogProviders(repoDir) {
+  const counts = new Map();
+  const raw = await readFileSafe(path.join(repoDir, 'includes', 'data', 'model-catalog.json'));
+  if (!raw) return counts;
+  let catalog;
+  try {
+    catalog = JSON.parse(raw);
+  } catch {
+    return counts;
+  }
+  const models = Array.isArray(catalog?.models) ? catalog.models : [];
+  for (const model of models) {
+    const provider = typeof model?.provider === 'string' ? model.provider.trim() : '';
+    if (!provider) continue;
+    counts.set(provider, (counts.get(provider) || 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * Every provider the plugin routes to, mirroring
+ * `WP_MCP_AI_Model_Config::get_all_provider_slugs()`: each provider-client
+ * class under `includes/infrastructure/providers/` plus every provider
+ * configured in `includes/data/model-catalog.json` (Azure, Embedded, WebLLM
+ * and TypeSafe Jev have catalog entries but no dedicated client class).
+ */
 export async function collectProviders(repoDir) {
+  const clients = new Map();
   const root = path.join(repoDir, 'includes', 'infrastructure', 'providers');
-  const nodes = [];
   for (const entry of await readDirSafe(root)) {
     if (!entry.isFile() || !entry.name.endsWith('.php')) continue;
     const match = /^class-wp-mcp-ai-(.+)-provider-client\.php$/.exec(entry.name);
     if (!match) continue;
-    const slug = match[1];
+    const slug = match[1].replace(/-/g, '_');
+    if (!clients.has(slug)) clients.set(slug, `includes/infrastructure/providers/${entry.name}`);
+  }
+  const catalog = await readCatalogProviders(repoDir);
+  const nodes = [];
+  for (const slug of new Set([...clients.keys(), ...catalog.keys()])) {
+    const models = catalog.get(slug) || 0;
+    const clientPath = clients.get(slug);
+    const summary = [
+      clientPath ? 'Model provider client' : '',
+      models ? `${models} catalog ${models === 1 ? 'model' : 'models'}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
     nodes.push({
       id: nodeId('provider', slug),
       type: 'provider',
-      label: PROVIDER_LABELS[slug] || humanize(slug),
-      summary: 'Model provider client',
-      path: `includes/infrastructure/providers/${entry.name}`,
+      label: PROVIDER_LABELS[slug] || humanize(slug.replace(/_/g, '-')),
+      summary,
+      path: clientPath || MODEL_CATALOG_PATH,
+      ...(models ? { metrics: { models } } : {}),
     });
   }
   nodes.sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -561,24 +608,66 @@ export async function collectProposals(repoDir) {
   return { nodes, edges };
 }
 
+const WP_ORG_ASSETS_DIR = '.wordpress-org';
+
+/** Title and stable tag from a WordPress.org `readme.txt` header. */
+function readmeHeader(text) {
+  const title = /^===\s*(.+?)\s*===$/m.exec(text);
+  const stable = /^Stable tag:\s*(.+)$/m.exec(text);
+  return { title: title ? title[1].trim() : '', version: stable ? stable[1].trim() : '' };
+}
+
+function listingNode(slug, header, dirPath) {
+  return {
+    id: nodeId('listing', slug),
+    type: 'listing',
+    label: header.title || slug,
+    summary: 'WordPress.org plugin listing',
+    path: dirPath,
+    metrics: { version: header.version },
+  };
+}
+
+/**
+ * WordPress.org slug for an addon: the main plugin file's `Text Domain`
+ * (which must match the wp.org slug), falling back to the folder name.
+ */
+async function addonListingSlug(dir, folder) {
+  for (const entry of await readDirSafe(dir)) {
+    if (!entry.isFile() || !entry.name.endsWith('.php')) continue;
+    const text = await readFileSafe(path.join(dir, entry.name));
+    if (!/^\s*\*\s*Plugin Name:/m.test(text)) continue;
+    const domain = /^\s*\*\s*Text Domain:\s*([^\s*]+)/m.exec(text);
+    if (domain && SAFE_SLUG_RE.test(domain[1])) return domain[1];
+    return folder;
+  }
+  return folder;
+}
+
+/**
+ * WordPress.org listings: standalone plugins under `plugins/` that ship a
+ * `readme.txt`, and addons that ship a `readme.txt` beside a `.wordpress-org/`
+ * assets mirror (the check in marker — `addons/embedded` and `addons/page-agent`
+ * have a readme but no published listing).
+ */
 export async function collectListings(repoDir) {
-  const root = path.join(repoDir, 'plugins');
   const nodes = [];
-  for (const entry of await readDirSafe(root)) {
-    if (!entry.isDirectory() || !/^[a-z0-9-]+$/.test(entry.name)) continue;
-    const readme = path.join(root, entry.name, 'readme.txt');
+  const pluginsRoot = path.join(repoDir, 'plugins');
+  for (const entry of await readDirSafe(pluginsRoot)) {
+    if (!entry.isDirectory() || !SAFE_SLUG_RE.test(entry.name)) continue;
+    const readme = path.join(pluginsRoot, entry.name, 'readme.txt');
     if (!(await pathExists(readme))) continue;
-    const text = await readFileSafe(readme);
-    const title = /^===\s*(.+?)\s*===$/m.exec(text);
-    const stable = /^Stable tag:\s*(.+)$/m.exec(text);
-    nodes.push({
-      id: nodeId('listing', entry.name),
-      type: 'listing',
-      label: title ? title[1] : entry.name,
-      summary: 'WordPress.org plugin listing',
-      path: `plugins/${entry.name}`,
-      metrics: { version: stable ? stable[1].trim() : '' },
-    });
+    nodes.push(listingNode(entry.name, readmeHeader(await readFileSafe(readme)), `plugins/${entry.name}`));
+  }
+  const addonsRoot = path.join(repoDir, 'addons');
+  for (const entry of await readDirSafe(addonsRoot)) {
+    if (!entry.isDirectory() || !SAFE_SLUG_RE.test(entry.name)) continue;
+    const dir = path.join(addonsRoot, entry.name);
+    const readme = path.join(dir, 'readme.txt');
+    if (!(await pathExists(readme))) continue;
+    if (!(await pathExists(path.join(dir, WP_ORG_ASSETS_DIR)))) continue;
+    const slug = await addonListingSlug(dir, entry.name);
+    nodes.push(listingNode(slug, readmeHeader(await readFileSafe(readme)), `addons/${entry.name}`));
   }
   nodes.sort((a, b) => (a.id < b.id ? -1 : 1));
   return nodes;

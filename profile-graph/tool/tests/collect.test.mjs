@@ -220,12 +220,45 @@ test('collectToolkits walks recursively and adds the base-tools group', async ()
   );
 });
 
-test('collectProviders derives labels from curated names and slug fallback', async () => {
+test('collectProviders unions client classes and model-catalog providers', async () => {
   const nodes = await collectProviders(FIXTURE);
-  assert.deepEqual(nodes.map((node) => node.id), ['provider:custombox', 'provider:openai']);
-  assert.equal(nodes[0].label, 'Custombox');
-  assert.equal(nodes[1].label, 'OpenAI');
-  assert.equal(nodes[1].path, 'includes/infrastructure/providers/class-wp-mcp-ai-openai-provider-client.php');
+  assert.deepEqual(nodes.map((node) => node.id), ['provider:acme', 'provider:custombox', 'provider:openai']);
+
+  const [acme, custombox, openai] = nodes;
+  assert.equal(acme.label, 'Acme', 'slug fallback humanizes catalog-only providers');
+  assert.equal(acme.path, 'includes/data/model-catalog.json');
+  assert.equal(acme.summary, '1 catalog model');
+  assert.deepEqual(acme.metrics, { models: 1 });
+
+  assert.equal(custombox.label, 'Custombox');
+  assert.equal(custombox.summary, 'Model provider client');
+  assert.equal(custombox.metrics, undefined, 'no catalog entry = no model count');
+
+  assert.equal(openai.label, 'OpenAI');
+  assert.equal(openai.summary, 'Model provider client · 2 catalog models');
+  assert.equal(openai.path, 'includes/infrastructure/providers/class-wp-mcp-ai-openai-provider-client.php');
+  assert.deepEqual(openai.metrics, { models: 2 });
+});
+
+test('collectProviders merges the lm-studio class with the lm_studio catalog slug', async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'nvoos-profile-graph-providers-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(path.join(dir, 'includes', 'infrastructure', 'providers'), { recursive: true });
+  await mkdir(path.join(dir, 'includes', 'data'), { recursive: true });
+  await writeFile(
+    path.join(dir, 'includes', 'infrastructure', 'providers', 'class-wp-mcp-ai-lm-studio-provider-client.php'),
+    '<?php\n'
+  );
+  await writeFile(
+    path.join(dir, 'includes', 'data', 'model-catalog.json'),
+    JSON.stringify({ models: [{ model_name: 'local-1', provider: 'lm_studio' }, { model_name: 'local-2', provider: 'lm_studio' }] })
+  );
+
+  const nodes = await collectProviders(dir);
+  assert.deepEqual(nodes.map((node) => node.id), ['provider:lm-studio'], 'one node, not two');
+  assert.equal(nodes[0].label, 'LM Studio');
+  assert.equal(nodes[0].summary, 'Model provider client · 2 catalog models');
+  assert.equal(nodes[0].path, 'includes/infrastructure/providers/class-wp-mcp-ai-lm-studio-provider-client.php');
 });
 
 test('collectDocAreas counts markdown files per docs folder', async () => {
@@ -317,13 +350,51 @@ test('moduleTitle and readmeLead clean markdown and skip junk folders', async (t
   assert.deepEqual(addons.map((node) => node.id), ['addon:good-addon'], 'checkout artifacts are skipped');
 });
 
-test('collectListings reads plugin readme headers', async () => {
+test('collectListings reads plugin readmes and addons with a wp.org assets folder', async () => {
   const listings = await collectListings(FIXTURE);
-  assert.equal(listings.length, 1);
-  assert.equal(listings[0].id, 'listing:demo-plugin');
-  assert.equal(listings[0].label, 'Demo Plugin');
-  assert.equal(listings[0].metrics.version, '1.2.3');
-  assert.equal(listings[0].path, 'plugins/demo-plugin');
+  assert.deepEqual(listings.map((node) => node.id), ['listing:demo-plugin', 'listing:nvoos-demo-addon']);
+
+  const plugin = listings[0];
+  assert.equal(plugin.label, 'Demo Plugin');
+  assert.equal(plugin.metrics.version, '1.2.3');
+  assert.equal(plugin.path, 'plugins/demo-plugin');
+
+  const addon = listings[1];
+  assert.equal(addon.label, 'NV oOS Demo Addon');
+  assert.equal(addon.metrics.version, '2.3.4');
+  assert.equal(addon.path, 'addons/demo-addon', 'slug comes from the plugin Text Domain, path from the folder');
+});
+
+test('collectListings skips addons with a readme but no .wordpress-org mirror', async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'nvoos-profile-graph-listings-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  await mkdir(path.join(dir, 'addons', 'listed-addon', '.wordpress-org'), { recursive: true });
+  await writeFile(path.join(dir, 'addons', 'listed-addon', 'readme.txt'), '=== Listed Addon ===\nStable tag: 1.0.0\n');
+  await writeFile(path.join(dir, 'addons', 'listed-addon', '.wordpress-org', 'README.md'), '# Assets\n');
+
+  await mkdir(path.join(dir, 'addons', 'unlisted-addon'), { recursive: true });
+  await writeFile(path.join(dir, 'addons', 'unlisted-addon', 'readme.txt'), '=== Unlisted Addon ===\nStable tag: 0.1.0\n');
+
+  await mkdir(path.join(dir, 'addons', 'no-domain-addon', '.wordpress-org'), { recursive: true });
+  await writeFile(path.join(dir, 'addons', 'no-domain-addon', 'readme.txt'), '=== No Domain ===\nStable tag: 0.2.0\n');
+  await writeFile(path.join(dir, 'addons', 'no-domain-addon', 'main.php'), '<?php\n/** Plugin Name: No Domain */\n');
+  await writeFile(path.join(dir, 'addons', 'no-domain-addon', '.wordpress-org', 'README.md'), '# Assets\n');
+
+  await mkdir(path.join(dir, 'addons', 'junk-addon;C'), { recursive: true });
+  await writeFile(path.join(dir, 'addons', 'junk-addon;C', 'readme.txt'), '=== Junk ===\nStable tag: 9.9.9\n');
+
+  await mkdir(path.join(dir, 'plugins', 'no-readme'), { recursive: true });
+
+  const listings = await collectListings(dir);
+  assert.deepEqual(
+    listings.map((node) => `${node.id}:${node.metrics.version}:${node.path}`),
+    [
+      'listing:listed-addon:1.0.0:addons/listed-addon',
+      'listing:no-domain-addon:0.2.0:addons/no-domain-addon',
+    ],
+    'no .wordpress-org mirror and checkout artifacts are skipped; missing Text Domain falls back to the folder'
+  );
 });
 
 test('collectors tolerate a tree that is missing those folders', async () => {

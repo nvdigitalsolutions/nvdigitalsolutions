@@ -93,6 +93,7 @@ jobs:
             '/addons/*/package.json' \
             '/addons/*/composer.json' \
             '/addons/*/readme.txt' \
+            '/addons/*/.wordpress-org/' \
             '/addons/*/*.php' \
             '/addons/pro/includes/tools/' \
             '/docs/' \
@@ -103,6 +104,7 @@ jobs:
             '/examples/*/*.php' \
             '/includes/tools/' \
             '/includes/infrastructure/providers/' \
+            '/includes/data/model-catalog.json' \
             '/packages/' \
             '/plugins/'
           git -C nvoos checkout --quiet

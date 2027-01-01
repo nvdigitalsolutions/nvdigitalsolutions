@@ -88,6 +88,7 @@ export const PRODUCTS = [
     summary: 'Media generation and optimisation worker.',
     repos: ['nvoos-media-studio', 'mcp-ai-wpoos-media-worker'],
     addons: ['media-studio', 'media-worker', 'media-worker-py', 'blender-worker'],
+    listings: ['nvoos-media-studio'],
   },
   {
     slug: 'schedule-anything',
@@ -103,6 +104,7 @@ export const PRODUCTS = [
     summary: 'Shared tokens and components for the NV oOS surfaces.',
     repos: ['nvoos-design-system'],
     addons: ['nvoos-design-system'],
+    listings: ['nvoos-design-system'],
   },
   {
     slug: 'docs-hub',
@@ -110,6 +112,7 @@ export const PRODUCTS = [
     summary: 'Documentation hub.',
     repos: ['nvoos-docs-hub'],
     addons: ['docs-hub'],
+    listings: ['nvoos-docs-hub'],
   },
   {
     slug: 'forge-bridge',
