@@ -57,11 +57,11 @@ Also in the workshop: **Cognition** (local-first dictation and screen OCR, Rust 
 <!-- nvoos-graph:start -->
 <div align="center">
 
-![NV oOS living graph — 1,632 tools, 103 skills, 223 proposals, 30 packages, 58 toolkits, 2,527 docs](assets/graph/2027-01-01/ecosystem.svg)
+![NV oOS living graph — 1,632 tools, 103 skills, 223 proposals, 30 packages, 58 toolkits, 37 addons, 20 examples, 2,527 docs](assets/graph/2027-01-01/ecosystem.svg)
 
 **[Explore the live graph →](https://nvdigitalsolutions.github.io/nvdigitalsolutions/)**
 
-<sub>Rebuilt 2027-01-01 14:56 UTC from <code>nvdigitalsolutions/mcp-ai-wpoos@a23c9ad</code> · daily rebuilds ~06:00 UTC</sub>
+<sub>Rebuilt 2027-01-01 15:18 UTC from <code>nvdigitalsolutions/mcp-ai-wpoos@a23c9ad</code> · daily rebuilds ~06:00 UTC</sub>
 
 </div>
 <!-- nvoos-graph:end -->
