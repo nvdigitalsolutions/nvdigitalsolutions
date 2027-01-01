@@ -6,10 +6,10 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 
 import {
@@ -283,4 +283,55 @@ test('collectGitHistory reads first, last and heat from a real repository', asyn
   assert.ok(dirStats, 'ancestor directories are aggregated');
   assert.equal(dirStats.heat, 1);
   assert.equal(statsForPath(history, 'docs/missing.md'), null);
+});
+
+// The CI checkout is a blob:none partial clone. Rename detection in `git log`
+// reads blob content and turns every missing blob into a lazy promisor fetch,
+// which hung the daily workflow; `--no-renames` keeps the read tree-only.
+test('collectGitHistory reads a partial clone without lazy blob fetches', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'nvoos-profile-graph-partial-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const origin = path.join(root, 'origin');
+  const bare = path.join(root, 'server.git');
+  const partial = path.join(root, 'partial');
+
+  try {
+    await mkdir(origin, { recursive: true });
+    runGit(origin, ['init', '--quiet', '-b', 'main']);
+    await writeFile(path.join(origin, 'a.txt'), 'line one\nline two\nline three\n');
+    await writeFile(path.join(origin, 'b.txt'), 'other\n');
+    runGit(origin, ['add', '-A']);
+    runGit(origin, ['commit', '--quiet', '-m', 'one']);
+    runGit(origin, ['mv', 'a.txt', 'renamed.txt']);
+    await writeFile(path.join(origin, 'renamed.txt'), 'line one\nline two changed\nline three\n');
+    runGit(origin, ['add', '-A']);
+    runGit(origin, ['commit', '--quiet', '-m', 'two']);
+
+    runGit(root, ['clone', '--quiet', '--bare', origin, bare]);
+    runGit(bare, ['config', 'uploadpack.allowFilter', 'true']);
+    execFileSync(
+      'git',
+      ['clone', '--quiet', '--filter=blob:none', '--no-checkout', '--single-branch', pathToFileURL(bare).href, partial],
+      { stdio: 'pipe' }
+    );
+  } catch (error) {
+    t.skip(`partial-clone fixture unavailable: ${String(error?.message || error).split('\n')[0]}`);
+    return;
+  }
+
+  const promisor = execFileSync('git', ['-C', partial, 'config', '--get', 'remote.origin.promisor'], {
+    stdio: 'pipe',
+  })
+    .toString()
+    .trim();
+  assert.equal(promisor, 'true', 'fixture really is a partial clone');
+
+  const packsBefore = (await readdir(path.join(partial, '.git', 'objects', 'pack'))).sort();
+  const history = await collectGitHistory(partial, { sinceDays: 90, now: Date.now() });
+  const packsAfter = (await readdir(path.join(partial, '.git', 'objects', 'pack'))).sort();
+
+  assert.deepEqual(packsAfter, packsBefore, 'no promisor fetch created a pack file');
+  assert.equal(history.window.commits, 2);
+  assert.ok(history.files.has('renamed.txt'), 'the new path is recorded');
+  assert.ok(history.files.has('a.txt'), 'a rename counts against the old path too');
 });

@@ -15,6 +15,9 @@ import { nodeId, slugify } from './schema.mjs';
 
 const execFileAsync = promisify(execFile);
 
+/** Hard ceiling for the history read, so a pathological clone fails soft. */
+const GIT_HISTORY_TIMEOUT_MS = 240000;
+
 async function pathExists(target) {
   try {
     await stat(target);
@@ -435,8 +438,22 @@ export async function collectGitHistory(repoDir, { sinceDays = 90, now = Date.no
   try {
     const out = await execFileAsync(
       'git',
-      ['-C', repoDir, '-c', 'core.quotepath=false', 'log', `--since=${sinceDays} days ago`, '--format=C%ct', '--name-only'],
-      { maxBuffer: 64 * 1024 * 1024 }
+      [
+        '-C',
+        repoDir,
+        '-c',
+        'core.quotepath=false',
+        'log',
+        `--since=${sinceDays} days ago`,
+        // --no-renames is load-bearing in a partial (blob:none) clone: without
+        // it rename detection reads blob content, and every missing blob turns
+        // into a lazy promisor fetch. The CI checkout is partial, so the daily
+        // run hung on this until the flag was added.
+        '--no-renames',
+        '--format=C%ct',
+        '--name-only',
+      ],
+      { maxBuffer: 64 * 1024 * 1024, timeout: GIT_HISTORY_TIMEOUT_MS }
     );
     stdout = out.stdout || '';
   } catch {
