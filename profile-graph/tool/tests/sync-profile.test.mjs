@@ -15,7 +15,7 @@ const END = '<!-- nvoos-graph:end -->';
 const meta = {
   generated_at: '2027-01-01T06:05:00.000Z',
   source: { repo: 'nvdigitalsolutions/mcp-ai-wpoos', sha: '0123456789abcdef' },
-  counts: { tools: 1632, skills: 103, proposals: 224, packages: 30, toolkits: 58, docs: 2529 },
+  counts: { tools: 1632, skills: 103, proposals: 224, packages: 30, toolkits: 58, addons: 37, examples: 20, docs: 2529 },
 };
 
 function readme() {
@@ -37,7 +37,7 @@ test('buildBlock points at the date-versioned SVG and the Pages explorer', () =>
   const block = buildBlock(meta, '2027-01-01');
   assert.ok(block.startsWith(START));
   assert.ok(block.endsWith(END));
-  assert.ok(block.includes('![NV oOS living graph — 1,632 tools, 103 skills, 224 proposals, 30 packages, 58 toolkits, 2,529 docs](assets/graph/2027-01-01/ecosystem.svg)'));
+  assert.ok(block.includes('![NV oOS living graph — 1,632 tools, 103 skills, 224 proposals, 30 packages, 58 toolkits, 37 addons, 20 examples, 2,529 docs](assets/graph/2027-01-01/ecosystem.svg)'));
   assert.ok(block.includes('(https://nvdigitalsolutions.github.io/nvdigitalsolutions/)'));
   assert.ok(block.includes('Rebuilt 2027-01-01 06:05 UTC'));
   assert.ok(block.includes('<code>nvdigitalsolutions/mcp-ai-wpoos@0123456</code>'));

@@ -11,7 +11,9 @@ import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY
 
 const LINK_DISTANCE = {
   depends_on: 34,
-  related_to: 42,
+  // Similarity links are declarations, not structure: a long, soft spring so a
+  // web of "Related:" references cannot pull a ring around the hub clusters.
+  related_to: 170,
   belongs_to: 46,
   contains: 70,
   uses: 42,
@@ -20,6 +22,15 @@ const LINK_DISTANCE = {
   documents: 46,
   implements: 46,
 };
+
+const LINK_STRENGTH = {
+  related_to: 0.05,
+  belongs_to: 0.45,
+  contains: 0.4,
+  owns: 0.4,
+  depends_on: 0.4,
+};
+const DEFAULT_LINK_STRENGTH = 0.32;
 
 function degreeMap(nodes, edges) {
   const degree = new Map(nodes.map((node) => [node.id, 0]));
@@ -55,12 +66,15 @@ export function layoutGraph(nodes, edges, options = {}) {
       forceLink(simLinks)
         .id((node) => node.id)
         .distance((link) => (LINK_DISTANCE[link.type] || 46) * linkScale)
-        .strength(0.32)
+        .strength((link) => LINK_STRENGTH[link.type] ?? DEFAULT_LINK_STRENGTH)
     )
-    .force('charge', forceManyBody().strength((node) => -(42 + Math.min(140, node.degree * 7)) * chargeScale))
-    .force('collide', forceCollide().radius((node) => 9 + Math.sqrt(node.degree + 1) * 3.4).strength(0.9))
-    .force('x', forceX(0).strength(options.gravity ?? 0.07))
-    .force('y', forceY(0).strength(options.gravity ?? 0.07))
+    // Charge grows with degree, and leaves barely repel: a low constant made
+    // every degree-1 document push its neighbours out into a shell around the
+    // centre (the proposal ring), instead of packing next to its own hub.
+    .force('charge', forceManyBody().strength((node) => -(14 + Math.min(150, node.degree * 9)) * chargeScale))
+    .force('collide', forceCollide().radius((node) => 8 + Math.sqrt(node.degree + 1) * 3.2).strength(0.9))
+    .force('x', forceX(0).strength(options.gravity ?? 0.08))
+    .force('y', forceY(0).strength(options.gravity ?? 0.08))
     .stop();
 
   const iterations = options.iterations ?? 420;

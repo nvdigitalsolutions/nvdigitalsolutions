@@ -18,6 +18,8 @@ const TYPE_LABELS: Record<string, string> = {
 	product: 'Product',
 	repo: 'Repository',
 	toolkit: 'Toolkit',
+	addon: 'Addon',
+	example: 'Example',
 	skill: 'Skill',
 	agent: 'Agent',
 	package: 'Package',
@@ -34,7 +36,7 @@ export function typeLabel(type: string): string {
 
 export function renderStats(target: HTMLElement, meta: Meta): void {
 	const c = meta.counts;
-	target.textContent = `${fmt(c.tools)} tools · ${fmt(c.skills)} skills · ${fmt(c.proposals)} proposals · ${fmt(c.packages)} packages · ${fmt(c.toolkits)} toolkits · ${fmt(c.docs)} docs`;
+	target.textContent = `${fmt(c.tools)} tools · ${fmt(c.skills)} skills · ${fmt(c.proposals)} proposals · ${fmt(c.packages)} packages · ${fmt(c.toolkits)} toolkits · ${fmt(c.addons)} addons · ${fmt(c.examples)} examples · ${fmt(c.docs)} docs`;
 }
 
 export function renderFresh(target: HTMLElement, meta: Meta): void {

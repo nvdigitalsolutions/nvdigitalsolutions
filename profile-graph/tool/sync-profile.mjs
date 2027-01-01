@@ -61,7 +61,8 @@ export function buildBlock(meta, date) {
 	const sha = meta.source?.sha ? String(meta.source.sha).slice(0, 7) : meta.source?.ref || 'main';
 	const alt =
 		`NV oOS living graph — ${num(counts.tools)} tools, ${num(counts.skills)} skills, ${num(counts.proposals)} proposals, ` +
-		`${num(counts.packages)} packages, ${num(counts.toolkits)} toolkits, ${num(counts.docs)} docs`;
+		`${num(counts.packages)} packages, ${num(counts.toolkits)} toolkits, ${num(counts.addons)} addons, ` +
+		`${num(counts.examples)} examples, ${num(counts.docs)} docs`;
 	return [
 		START,
 		'<div align="center">',

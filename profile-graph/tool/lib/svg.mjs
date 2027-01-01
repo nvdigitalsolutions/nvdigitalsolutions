@@ -34,7 +34,7 @@ function dateLabel(iso) {
   return String(iso).slice(0, 10);
 }
 
-const SVG_TYPES = ['studio', 'product', 'toolkit', 'package', 'repo'];
+const SVG_TYPES = ['studio', 'product', 'toolkit', 'addon', 'example', 'package', 'repo'];
 const SVG_EDGE_TYPES = new Set(['contains', 'owns', 'belongs_to', 'depends_on']);
 
 function subsetForSvg(graph) {
@@ -208,6 +208,8 @@ export function renderConstellation({ graph, visual, meta, width = 1200, height 
     ['proposals', counts.proposals],
     ['packages', counts.packages],
     ['toolkits', counts.toolkits],
+    ['addons', counts.addons],
+    ['examples', counts.examples],
     ['providers', counts.providers],
     ['docs', counts.docs],
   ].filter(([, value]) => Number.isFinite(Number(value)));
@@ -215,18 +217,20 @@ export function renderConstellation({ graph, visual, meta, width = 1200, height 
   const countText = rows
     .map(
       ([label, value], index) =>
-        `<text class="ng-count ng-font" x="40" y="${190 + index * 26}"><tspan class="ng-count-num">${num(value)}</tspan> ${esc(label)}</text>`
+        `<text class="ng-count ng-font" x="40" y="${186 + index * 23}"><tspan class="ng-count-num">${num(value)}</tspan> ${esc(label)}</text>`
     )
     .join('');
 
   const legend = [
     ['product', 'products'],
     ['toolkit', 'toolkits'],
+    ['addon', 'addons'],
+    ['example', 'examples'],
     ['package', 'packages'],
     ['repo', 'repositories'],
   ]
     .map(([type, label], index) => {
-      const y = 400 + index * 20;
+      const y = 412 + index * 20;
       return (
         `<circle cx="46" cy="${y - 3}" r="5" fill="${esc(colorForType(type, visual))}"/>` +
         `<text class="ng-legend ng-font" x="60" y="${y}">${esc(label)}</text>`
@@ -241,7 +245,7 @@ export function renderConstellation({ graph, visual, meta, width = 1200, height 
   const desc =
     `Living knowledge graph of NV Digital Solutions: ${num(counts.tools)} tools, ${num(counts.skills)} skills, ` +
     `${num(counts.proposals)} proposals, ${num(counts.packages)} packages, ${num(counts.toolkits)} toolkits, ` +
-    `${num(counts.docs)} documentation files. Rebuilt ${built}.`;
+    `${num(counts.addons)} addons, ${num(counts.examples)} examples, ${num(counts.docs)} documentation files. Rebuilt ${built}.`;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${esc(desc)}">

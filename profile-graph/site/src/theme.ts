@@ -153,6 +153,8 @@ function labelFn(cy: { zoom?: () => number } | null): (ele: { data: (key: string
 		const type = String(ele.data('type') || '');
 		const degree = Number(ele.data('degree')) || 0;
 		if (type === 'studio' || type === 'product') return label;
+		// The big hubs (repo, docs area) anchor whole lobes, so name them even at fit zoom.
+		if (degree >= 80) return label;
 		if (zoom < 1.4) return '';
 		if (zoom < 2.4) return degree >= 10 ? label : '';
 		if (zoom < 3.4) return degree >= 3 ? label : '';

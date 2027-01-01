@@ -7,10 +7,11 @@
 # schedule, a manual run, and the `nvoos-release` repository_dispatch that the
 # mcp-ai-wpoos release workflow fires after a release.
 #
-# One run: clone the NV oOS facts it needs (sparse checkout, 90 days of git
-# history) → build graph.json + meta.json → render the date-versioned README
-# constellation → build the explorer → rewrite the fenced README block →
-# commit README + SVG + history.json → deploy the explorer to GitHub Pages.
+# One run: clone the NV oOS facts it needs (sparse checkout of the full commit
+# history, blobs only where facts live) → build graph.json + meta.json → render
+# the date-versioned README constellation → build the explorer → rewrite the
+# fenced README block → commit README + SVG + history.json → deploy the explorer
+# to GitHub Pages.
 #
 # One-time setup in this repository:
 #   1. Settings → Pages → Source: GitHub Actions. Enabling Pages is a human
@@ -74,27 +75,36 @@ jobs:
             profile-graph/package-lock.json
             profile-graph/site/package-lock.json
 
-      # Partial + shallow clone: every commit and tree of the last ~91 days (what
-      # build-graph reads for recency and heat) and blobs only for the sparse
-      # paths below. addons/ and examples/ are counted from the git tree, so they
-      # are never materialised — the full repo is ~45 GB.
+      # Partial clone of the full history: build-graph walks every commit and
+      # tree (never blob content) for birth dates, recency and heat. The non-cone
+      # sparse checkout materialises the facts paths plus each addon's and
+      # example's README/manifest only — the rest of the ~45 GB repo and blobs
+      # are never checked out. One checkout = one batched blob fetch.
       - name: Check out NV oOS facts and history
         run: |
           set -euo pipefail
           git clone --quiet --filter=blob:none --no-checkout --single-branch \
             --branch "${SOURCE_REF}" \
-            --shallow-since="$(date -u -d '91 days ago' +%Y-%m-%dT%H:%M:%SZ)" \
             "https://github.com/${SOURCE_REPO}.git" nvoos
-          git -C nvoos sparse-checkout init --cone
-          git -C nvoos sparse-checkout set \
-            .agents/skills \
-            .github/agents \
-            addons/pro/includes/tools \
-            docs \
-            includes/tools \
-            includes/infrastructure/providers \
-            packages \
-            plugins
+          git -C nvoos sparse-checkout set --no-cone \
+            '/.agents/skills/' \
+            '/.github/agents/' \
+            '/addons/*/README.md' \
+            '/addons/*/package.json' \
+            '/addons/*/composer.json' \
+            '/addons/*/readme.txt' \
+            '/addons/*/*.php' \
+            '/addons/pro/includes/tools/' \
+            '/docs/' \
+            '/examples/*/README.md' \
+            '/examples/*/package.json' \
+            '/examples/*/composer.json' \
+            '/examples/*/readme.txt' \
+            '/examples/*/*.php' \
+            '/includes/tools/' \
+            '/includes/infrastructure/providers/' \
+            '/packages/' \
+            '/plugins/'
           git -C nvoos checkout --quiet
           git -C nvoos log -1 --format='NV oOS checkout %h %cs %s'
 
@@ -125,12 +135,26 @@ jobs:
           node tool/build-graph.mjs "${args[@]}"
 
       # A sparse checkout that lost a facts path (e.g. addons/pro/includes/tools)
-      # does not fail the build — it quietly collapses the counts. Stop before
-      # anything is committed or deployed when the Pro toolkits are missing.
+      # does not fail the build — it quietly collapses the counts. A shallow
+      # clone loses the birth dates the time machine reads. Stop before anything
+      # is committed or deployed when either is missing.
       - name: Assert the graph is not collapsed
         working-directory: profile-graph
         run: |
-          node -e 'const m = require("./site/public/data/meta.json"); if (!m.counts.toolkits || !m.counts.tools_pro) { console.error("graph is collapsed:", JSON.stringify(m.counts)); process.exit(1); } console.log("facts ok:", m.counts.toolkits, "toolkits,", m.counts.tools_pro, "pro tools,", m.counts.tools, "tools total");'
+          node -e '
+            const g = require("./site/public/data/graph.json");
+            const m = require("./site/public/data/meta.json");
+            const dated = g.nodes.filter((n) => n.created_at).length;
+            if (!m.counts.toolkits || !m.counts.tools_pro || !m.counts.addons || !m.counts.examples) {
+              console.error("graph is collapsed:", JSON.stringify(m.counts));
+              process.exit(1);
+            }
+            if (dated < g.nodes.length * 0.8) {
+              console.error("birth dates missing: " + dated + "/" + g.nodes.length + " — is the clone shallow?");
+              process.exit(1);
+            }
+            console.log("facts ok:", m.counts.toolkits, "toolkits,", m.counts.tools_pro, "pro tools,", m.counts.tools, "tools total,", m.counts.addons, "addons,", m.counts.examples, "examples,", dated + "/" + g.nodes.length, "dated");
+          '
 
       - name: Render README constellation and share card
         working-directory: profile-graph

@@ -12,6 +12,8 @@ const OKF_TYPES = new Set([
   'product',
   'repo',
   'toolkit',
+  'addon',
+  'example',
   'package',
   'provider',
   'listing',

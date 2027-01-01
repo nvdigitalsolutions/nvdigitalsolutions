@@ -9,15 +9,19 @@
  */
 
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { zipSync, strToU8 } from 'fflate';
 
 import {
+  birthForPath,
+  collectAddons,
   collectAgents,
+  collectBirthDates,
   collectDocAreas,
+  collectExamples,
   collectGitHistory,
   collectListings,
   collectPackages,
@@ -74,22 +78,6 @@ async function git(repoDir, args) {
   }
 }
 
-/**
- * Count the immediate subdirectories of `relPath`. Git's tree answers first:
- * the CI checkout is sparse and never materialises `addons/` or `examples/`
- * (the full repo is ~45 GB), while the tree entry lists them all the same.
- * The working tree is the fallback for a copy without `.git`.
- */
-async function countDirs(repoDir, relPath) {
-  const listed = await git(repoDir, ['ls-tree', '-d', '--name-only', `HEAD:${relPath}`]);
-  if (listed) return listed.split('\n').filter(Boolean).length;
-  try {
-    return (await readdir(path.join(repoDir, relPath), { withFileTypes: true })).filter((e) => e.isDirectory()).length;
-  } catch {
-    return 0;
-  }
-}
-
 function isoDate(value) {
   if (!value) return undefined;
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : String(value);
@@ -113,7 +101,7 @@ async function main() {
   console.log(`building profile graph from ${repoDir} → ${outDir} (live=${live ? 'on' : 'off'})`);
 
   // ── Repo facts ──────────────────────────────────────────────────────────
-  const [skills, agents, packages, toolkits, providers, docAreas, proposals, listings, gitHistory] =
+  const [skills, agents, packages, toolkits, providers, docAreas, proposals, listings, addons, examples, gitHistory, births] =
     await Promise.all([
       collectSkills(repoDir),
       collectAgents(repoDir),
@@ -123,7 +111,10 @@ async function main() {
       collectDocAreas(repoDir),
       collectProposals(repoDir),
       collectListings(repoDir),
+      collectAddons(repoDir),
+      collectExamples(repoDir),
       collectGitHistory(repoDir, { sinceDays: HISTORY_DAYS, now: startedAt.getTime() }),
+      collectBirthDates(repoDir),
     ]);
 
   const nodes = [
@@ -137,6 +128,8 @@ async function main() {
     ...docAreas,
     ...proposals.nodes,
     ...listings,
+    ...addons,
+    ...examples,
   ];
   const edges = [...packages.edges, ...proposals.edges];
 
@@ -217,21 +210,30 @@ async function main() {
     }
   }
 
-  // ── Enrich from git history (recency + heat) ────────────────────────────
-  // A shallow clone's first commit is a boundary, not a birth: only report
-  // `created_at` when the path appears strictly inside the history window.
+  // ── Enrich from git history (recency, heat, birth) ───────────────────
+  // `created_at` prefers the document's own date (proposal Date: line, repo
+  // API date); otherwise the full-history birth map decides. The 90-day
+  // window is only a fallback for shallow clones, where its earliest commit
+  // is a boundary rather than a birth — hence the `+ 120s` guard.
   const windowFromTs = gitHistory.window.from ? Date.parse(gitHistory.window.from) / 1000 : null;
   for (const node of nodes) {
     if (node.type === 'repo') continue;
     const stats = statsForPath(gitHistory, node.path);
     if (stats) {
       node.updated_at = new Date(stats.last * 1000).toISOString();
-      if (!node.created_at && windowFromTs !== null && stats.first > windowFromTs + 120) {
-        node.created_at = new Date(stats.first * 1000).toISOString();
-      }
       node.heat = stats.heat;
     } else if (node.heat === undefined) {
       node.heat = 0;
+    }
+    if (!node.created_at) {
+      const birth = birthForPath(births, node.path);
+      if (birth) {
+        node.created_at = new Date(birth * 1000).toISOString();
+      } else if (typeof node.metrics?.introduced === 'string') {
+        node.created_at = `${node.metrics.introduced}-01`;
+      } else if (stats && windowFromTs !== null && stats.first > windowFromTs + 120) {
+        node.created_at = new Date(stats.first * 1000).toISOString();
+      }
     }
   }
   for (const node of nodes) {
@@ -309,8 +311,8 @@ async function main() {
     doc_areas: docAreas.length,
     listings: listings.length,
     repos: graph.nodes.filter((n) => n.type === 'repo').length,
-    addons: await countDirs(repoDir, 'addons'),
-    examples: await countDirs(repoDir, 'examples'),
+    addons: addons.length,
+    examples: examples.length,
     edges: graph.edges.length,
   };
 
@@ -416,7 +418,8 @@ async function main() {
   console.log(
     `wrote ${graph.nodes.length} nodes / ${graph.edges.length} edges · ` +
       `tools ${counts.tools} · skills ${counts.skills} · proposals ${counts.proposals} · ` +
-      `packages ${counts.packages} · toolkits ${counts.toolkits} · okf ${okfFiles.size} concepts`
+      `packages ${counts.packages} · toolkits ${counts.toolkits} · addons ${counts.addons} · ` +
+      `examples ${counts.examples} · okf ${okfFiles.size} concepts`
   );
   if (live) {
     console.log(

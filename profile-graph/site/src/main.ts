@@ -33,6 +33,8 @@ const ALL_TYPES: NodeTypeLike[] = [
 	'studio',
 	'product',
 	'toolkit',
+	'addon',
+	'example',
 	'package',
 	'agent',
 	'provider',
@@ -47,7 +49,7 @@ const VIEWS: ViewPreset[] = [
 	{
 		id: 'overview',
 		label: 'Overview',
-		types: ['studio', 'product', 'toolkit', 'package', 'provider', 'listing'],
+		types: ['studio', 'product', 'toolkit', 'addon', 'example', 'package', 'provider', 'listing'],
 		basis: 'type',
 	},
 	{ id: 'roadmap', label: 'Roadmap', types: ['proposal'], basis: 'status' },
@@ -55,12 +57,8 @@ const VIEWS: ViewPreset[] = [
 	{ id: 'repos', label: 'Repos', types: ['repo', 'product'], basis: 'type' },
 	{ id: 'packages', label: 'Packages', types: ['package', 'provider', 'toolkit'], basis: 'type' },
 	{ id: 'docs', label: 'Docs', types: ['doc-area', 'repo'], basis: 'type' },
-	{
-		id: 'everything',
-		label: 'Everything',
-		types: ['studio', 'product', 'repo', 'toolkit', 'skill', 'agent', 'package', 'proposal', 'doc-area', 'provider', 'listing'],
-		basis: 'community',
-	},
+	{ id: 'addons', label: 'Addons & examples', types: ['addon', 'example', 'product', 'repo'], basis: 'type' },
+	{ id: 'everything', label: 'Everything', types: [...ALL_TYPES], basis: 'community' },
 ];
 
 interface State {

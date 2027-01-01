@@ -38,6 +38,7 @@ export const PRODUCTS = [
     summary: 'Pro toolkits — CRM, e-commerce, project management, security, documents and more.',
     repos: [],
     allToolkits: true,
+    addons: ['pro', 'toolkit-shell'],
   },
   {
     slug: 'content-graph',
@@ -57,48 +58,58 @@ export const PRODUCTS = [
     label: 'Astro Forge',
     summary: 'WordPress → Astro frontend generator with design rebuild, feeds and a deploy contract.',
     repos: ['nvoos-astro-forge'],
+    examples: ['nvoos-astro-forge'],
   },
   {
     slug: 'astro-velocity',
     label: 'Astro Velocity',
     summary: 'Managed Velocity app tier for forged Astro sites.',
     repos: ['nvoos-astro-velocity', 'nvoos-complete-velocity'],
+    examples: ['nvoos-astro-velocity', 'nvoos-complete-velocity'],
   },
   {
     slug: 'mcp-gateway',
     label: 'MCP Gateway',
     summary: 'One public MCP endpoint for a fleet of WordPress and Laravel sites.',
     repos: ['nvoos-mcp-gateway', 'nvoos-mcp-wordpress', 'nv-remote-mcp-server'],
+    addons: ['mcp-gateway'],
+    examples: ['cloudflare-access-worker'],
   },
   {
     slug: 'cognition',
     label: 'Cognition',
     summary: 'Local-first dictation, screen OCR and browser agent (Rust + Tauri).',
     repos: ['nvoos-cognition'],
+    examples: ['nvoos-dictate'],
   },
   {
     slug: 'media-studio',
     label: 'Media Studio',
     summary: 'Media generation and optimisation worker.',
     repos: ['nvoos-media-studio', 'mcp-ai-wpoos-media-worker'],
+    addons: ['media-studio', 'media-worker', 'media-worker-py', 'blender-worker'],
   },
   {
     slug: 'schedule-anything',
     label: 'Schedule Anything',
     summary: 'Scheduling SaaS stack and tenant SPA.',
     repos: ['nvoos-schedule-anything-velocity'],
+    addons: ['schedule-anything-platform', 'schedule-anything-spa', 'tenant-router'],
+    examples: ['schedule-anything-velocity'],
   },
   {
     slug: 'design-system',
     label: 'Design System',
     summary: 'Shared tokens and components for the NV oOS surfaces.',
     repos: ['nvoos-design-system'],
+    addons: ['nvoos-design-system'],
   },
   {
     slug: 'docs-hub',
     label: 'Docs Hub',
     summary: 'Documentation hub.',
     repos: ['nvoos-docs-hub'],
+    addons: ['docs-hub'],
   },
   {
     slug: 'forge-bridge',
@@ -112,18 +123,21 @@ export const PRODUCTS = [
     label: 'Pro SPA',
     summary: 'Standalone React console for the Pro toolkit.',
     repos: ['nvoos-pro-spa-standalone'],
+    examples: ['nvoos-pro-spa-vite'],
   },
   {
     slug: 'chat-gateways',
     label: 'ChatGPT / Claude gateways',
     summary: 'Gateway plugins that expose NV oOS as a tool server to ChatGPT and Claude.',
     repos: ['nvoos-chatgpt-gateway-plugin', 'nvoos-chatgpt-plugin', 'nvoos-claude-gateway-plugin'],
+    addons: ['chatgpt-gateway-plugin', 'chatgpt-plugin', 'claude-gateway-plugin'],
   },
   {
     slug: 'nvoos-wifi',
     label: 'NV oOS WiFi',
     summary: 'WiFi toolkit add-on.',
     repos: ['nvoos-wifi'],
+    addons: ['nvoos-wifi'],
   },
   {
     slug: 'acp-adapter',
@@ -174,6 +188,14 @@ export function applyProductEdges(facts) {
       const pkgId = nodeId('package', pkg);
       if (have.has(pkgId)) add(pid, pkgId, 'contains');
     }
+    for (const addon of product.addons || []) {
+      const addonId = nodeId('addon', addon);
+      if (have.has(addonId)) add(pid, addonId, 'contains');
+    }
+    for (const example of product.examples || []) {
+      const exampleId = nodeId('example', example);
+      if (have.has(exampleId)) add(pid, exampleId, 'contains');
+    }
     if (product.allPackages) {
       for (const pkgId of packageIds) add(pid, pkgId, 'contains');
     }
@@ -191,9 +213,18 @@ export function applyProductEdges(facts) {
 
   for (const repoId of repoIds) add(STUDIO.id, repoId, 'owns');
   for (const node of nodes) {
-    if (node.type === 'skill' || node.type === 'agent' || node.type === 'doc-area') {
+    if (
+      node.type === 'skill' ||
+      node.type === 'agent' ||
+      node.type === 'doc-area' ||
+      node.type === 'addon' ||
+      node.type === 'example'
+    ) {
       add(node.id, mainRepo, 'belongs_to');
     }
+    // Proposals live in docs/project/proposals/, inside the project docs area.
+    // Without a parent of their own they floated as a disconnected ring.
+    if (node.type === 'proposal') add('doc-area:project', node.id, 'contains');
   }
 
   return facts;

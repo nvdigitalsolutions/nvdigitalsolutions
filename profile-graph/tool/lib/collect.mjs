@@ -18,6 +18,9 @@ const execFileAsync = promisify(execFile);
 /** Hard ceiling for the history read, so a pathological clone fails soft. */
 const GIT_HISTORY_TIMEOUT_MS = 240000;
 
+/** Folder names that are safe slugs — skips Windows `name;C` checkout artifacts. */
+const SAFE_SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
+
 async function pathExists(target) {
   try {
     await stat(target);
@@ -109,15 +112,65 @@ export function humanize(slug) {
     .join(' ');
 }
 
-/** Normalise a proposal `**Status:**` line to one of the five status keys. */
+/** Normalise a proposal status declaration to one of the five status keys. */
 export function normalizeStatus(raw) {
-  const text = String(raw ?? '').toLowerCase();
-  if (!text) return 'unknown';
+  const text = String(raw ?? '')
+    .toLowerCase()
+    // "Proposed … Not implemented" is not shipped — neutralise the negation first.
+    .replace(/\b(?:not|never|yet to be)\s+(?:yet\s+)?implemented\b/g, ' planned ')
+    .replace(/\bunimplemented\b/g, ' planned ');
+  if (!text.trim()) return 'unknown';
   if (/partial|partially|in part/.test(text)) return 'partial';
-  if (/implementing|in progress|in[- ]flight|wip|ongoing|\bactive\b|underway/.test(text)) return 'in-progress';
+  if (/implementing|shipping|in progress|in[- ]progress|in[- ]flight|wip|ongoing|\bactive\b|underway/.test(text)) return 'in-progress';
   if (/implement|shipped|deploy|complete|done|validated|landed|adopted|merged|guide followed/.test(text)) return 'shipped';
   if (/propos|draft|pending|awaiting|idea|research|ready for|plan/.test(text)) return 'proposed';
   return 'unknown';
+}
+
+const MONTHS = {
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+  jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+};
+
+function isoFromParts(year, month, day) {
+  const y = Number(year);
+  const m = Number(month);
+  const d = Number(day);
+  if (!Number.isInteger(y) || y < 2000 || y > 2100) return '';
+  if (!Number.isInteger(m) || m < 1 || m > 12) return '';
+  if (!Number.isInteger(d) || d < 1 || d > 31) return '';
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+/**
+ * First full date in `text` as `YYYY-MM-DD` — ISO or `September 24, 2026` /
+ * `24 September 2026`. Returns '' when there is none; never invents a day.
+ */
+export function parseProposalDate(text) {
+  const source = String(text ?? '');
+  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(source);
+  if (iso) {
+    const date = isoFromParts(iso[1], iso[2], iso[3]);
+    if (date) return date;
+  }
+  const named = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/i.exec(source);
+  if (named) {
+    const date = isoFromParts(named[3], MONTHS[named[1].toLowerCase()], named[2]);
+    if (date) return date;
+  }
+  const reversed = /\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+(\d{4})\b/i.exec(source);
+  if (reversed) return isoFromParts(reversed[3], MONTHS[reversed[2].toLowerCase()], reversed[1]);
+  return '';
+}
+
+/** Month precision (`Drafted August 2026`) as `YYYY-MM`, or ''. */
+export function parseProposalMonth(text) {
+  const named = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{4})\b/i.exec(String(text ?? ''));
+  if (!named) return '';
+  const month = MONTHS[named[1].toLowerCase()];
+  const year = Number(named[2]);
+  if (!month || year < 2000 || year > 2100) return '';
+  return `${year}-${String(month).padStart(2, '0')}`;
 }
 
 export async function collectSkills(repoDir) {
@@ -344,6 +397,101 @@ export async function collectDocAreas(repoDir) {
 
 const PROPOSAL_FILE_RE = /^(\d{3})-(.+)\.md$/;
 
+/** At most this many explicit `Related:` targets per proposal keep the graph sparse. */
+const MAX_RELATED_PROPOSALS = 5;
+
+/** A line that declares relations: `**Related:**`, `> Related in-repo work:`, `See also:`. */
+const RELATED_DECL_RE =
+  /^\s{0,3}(?:>\s*)?(?:\*\*|__)?\s*(?:related(?:\s+(?:documents?|proposals?|plans?|work|in-repo work))?|see also)\s*(?:\*\*|__)?\s*:/i;
+
+/** Any way a proposal number is written inside a relation block. */
+const PROPOSAL_REF_RE =
+  /\]\(\.?\/?(\d{3})-[^)]*\.md\)|`?(\d{3})-[a-z0-9][a-z0-9-]*\.md`?|\bproposal\s+(\d{3})\b|\b(\d{3})\b/gi;
+
+/** Status declaration: `**Status:** x`, `> Status: x`, `- **Status:** x`, `| **Status** | x |`. */
+const STATUS_DECL_RE = /^\s{0,3}(?:[-*+]\s+)?(?:>\s*)?(?:\*\*|__)?\s*status\s*(?:\*\*|__)?\s*[:|]\s*(.+?)\s*$/i;
+
+/** Date declaration: `**Date:** x`, `> Created: x`, `| **Introduced** | x |`. */
+const DATE_DECL_RE =
+  /^\s{0,3}(?:[-*+]\s+)?(?:>\s*)?(?:\*\*|__)?\s*(?:date|created|introduced|drafted)\s*(?:\*\*|__)?\s*[:|]\s*(.+?)\s*$/i;
+
+/** Markdown table metadata row: `| **Introduced** | Drafted August 2026 |`. */
+const TABLE_DECL_RE = /^\s*\|\s*(?:\*\*|__)?\s*([a-z][a-z ]{1,24}?)\s*(?:\*\*|__)?\s*\|\s*(.+?)\s*\|/i;
+
+/** A date label embedded in another metadata line (`> Status: … · Date: 2026-10-07`). */
+const INLINE_DATE_RE = /\b(?:date|created|introduced)\b\s*(?:\*\*|__)?\s*[:|]\s*(?:\*\*|__)?\s*(.+)$/i;
+
+/**
+ * Proposal numbers named in the explicit `Related:` / `See also` declarations
+ * of `text`, capped at `limit`. Body cross-links are intentionally ignored:
+ * linking every mention turned 224 proposals into one dense ring of edges.
+ */
+export function relatedProposalNumbers(text, knownNumbers, limit = Infinity) {
+  const lines = String(text ?? '').replace(/\r/g, '').split('\n');
+  const found = [];
+  const seen = new Set();
+  for (let i = 0; i < lines.length && found.length < limit; i++) {
+    if (!RELATED_DECL_RE.test(lines[i])) continue;
+    // The declaration continues over following lines until a blank line or heading.
+    const block = [lines[i]];
+    for (let j = i + 1; j < lines.length && block.length < 8; j++) {
+      const line = lines[j].trim();
+      if (!line || line.startsWith('#') || line.startsWith('---')) break;
+      block.push(lines[j]);
+    }
+    const source = block.join(' ');
+    PROPOSAL_REF_RE.lastIndex = 0;
+    let match;
+    while (found.length < limit && (match = PROPOSAL_REF_RE.exec(source))) {
+      const number = match[1] || match[2] || match[3] || match[4];
+      if (!number || seen.has(number) || !knownNumbers.has(number)) continue;
+      seen.add(number);
+      found.push(number);
+    }
+  }
+  return found;
+}
+
+/** Status line, full date and month hint from the first ~40 lines of a proposal. */
+export function proposalMetadata(text) {
+  const lines = String(text ?? '')
+    .replace(/\r/g, '')
+    .split('\n')
+    .slice(0, 40);
+  let status = '';
+  let date = '';
+  let month = '';
+  const clean = (value) => String(value ?? '').replace(/\*\*|__/g, '').replace(/\s+/g, ' ').trim();
+  const takeDate = (value) => {
+    if (date) return;
+    const full = parseProposalDate(value);
+    if (full) {
+      date = full;
+    } else if (!month) {
+      month = parseProposalMonth(value);
+    }
+  };
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    const statusDecl = !status ? STATUS_DECL_RE.exec(line) : null;
+    if (statusDecl) status = clean(statusDecl[1]);
+    const dateDecl = DATE_DECL_RE.exec(line);
+    if (dateDecl) takeDate(dateDecl[1]);
+    const tableRow = TABLE_DECL_RE.exec(line);
+    if (tableRow) {
+      const key = tableRow[1].trim().toLowerCase();
+      if (!status && key === 'status') status = clean(tableRow[2]);
+      if (/^(?:date|created|introduced|drafted)$/.test(key)) takeDate(tableRow[2]);
+    }
+    if (!date) {
+      const inline = INLINE_DATE_RE.exec(line);
+      if (inline) takeDate(inline[1]);
+    }
+  }
+  return { status, date, month };
+}
+
 export async function collectProposals(repoDir) {
   const root = path.join(repoDir, 'docs', 'project', 'proposals');
   const files = (await readDirSafe(root))
@@ -358,6 +506,7 @@ export async function collectProposals(repoDir) {
     byNumber.get(number).push(file);
   }
 
+  const knownNumbers = new Set(byNumber.keys());
   const nodes = [];
   const relations = new Map();
 
@@ -371,31 +520,39 @@ export async function collectProposals(repoDir) {
     let title = heading ? heading[1].trim() : primary;
     title = title
       .replace(/^Proposal\s+\d+\s*[—–-]\s*/i, '')
+      .replace(/^\d{3}\s*[—–-]\s*/, '')
       .replace(/\s*\(Proposal\s+\d+\)\s*$/i, '')
       .trim();
 
-    const statusMatch = /^\s*(?:-\s*)?\*\*Status:\*\*\s*(.+)$/m.exec(primaryText);
-    const dateMatch = /^\s*(?:-\s*)?\*\*Date:\*\*\s*(\d{4}-\d{2}-\d{2})/m.exec(primaryText);
+    const meta = proposalMetadata(primaryText);
 
     nodes.push({
       id: nodeId('proposal', number),
       type: 'proposal',
       label: `${number} · ${truncate(title, 46)}`,
       summary: title,
-      status: normalizeStatus(statusMatch ? statusMatch[1] : ''),
-      ...(dateMatch ? { created_at: dateMatch[1] } : {}),
+      status: normalizeStatus(meta.status),
+      ...(meta.date ? { created_at: meta.date } : {}),
       path: `docs/project/proposals/${primary}`,
-      metrics: { files: group.length, number },
+      metrics: {
+        files: group.length,
+        number,
+        ...(meta.month && !meta.date ? { introduced: meta.month } : {}),
+      },
     });
 
+    const related = [];
     for (const text of texts) {
-      const linkRe = /\]\(\.?\/?(\d{3})-[^)]*\.md\)/g;
-      let match;
-      while ((match = linkRe.exec(text))) {
-        const other = match[1];
-        if (other === number) continue;
-        const key = number < other ? `${number}|${other}` : `${other}|${number}`;
-        relations.set(key, { source: nodeId('proposal', other), target: nodeId('proposal', number) });
+      const remaining = MAX_RELATED_PROPOSALS - related.length;
+      if (remaining <= 0) break;
+      for (const other of relatedProposalNumbers(text, knownNumbers, remaining)) {
+        if (other !== number && !related.includes(other)) related.push(other);
+      }
+    }
+    for (const other of related) {
+      const key = number < other ? `${number}|${other}` : `${other}|${number}`;
+      if (!relations.has(key)) {
+        relations.set(key, { source: nodeId('proposal', number), target: nodeId('proposal', other) });
       }
     }
   }
@@ -425,6 +582,114 @@ export async function collectListings(repoDir) {
   }
   nodes.sort((a, b) => (a.id < b.id ? -1 : 1));
   return nodes;
+}
+
+/**
+ * Human title for an addon/example from its README H1: strips markup,
+ * `(Proposal NNN …)` tags and the long "Open Operator System (NV oOS)" form
+ * that repeats the studio name. Falls back to the humanised folder name.
+ */
+export function moduleTitle(readme, slug) {
+  const heading = /^#\s+(.+?)\s*$/m.exec(String(readme ?? ''));
+  let title = heading ? heading[1] : '';
+  title = title
+    .replace(/`/g, '')
+    .replace(/\*\*/g, '')
+    .replace(/\s*\(Proposal\b[^)]*\)/gi, '')
+    .replace(/\s+[—–-]\s+Proposal\s+\d+.*$/i, '')
+    .replace(/Open Operator System \(NV oOS\)/g, 'NV oOS')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (title.length > 48) {
+    const paren = title.indexOf(' (');
+    if (paren >= 12) title = title.slice(0, paren).trim();
+  }
+  if (title.length > 48) {
+    const head = title.split(/\s+[—–-]\s+/)[0];
+    if (head.length >= 12) title = head.trim();
+  }
+  return truncate(title, 48) || humanize(slug);
+}
+
+/** First prose paragraph of a README with badges, links and emphasis stripped. */
+export function readmeLead(readme) {
+  for (const raw of String(readme ?? '').replace(/\r/g, '').split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^(?:#|>|!|\||<|={3,}|-{3,}|[-*+]\s|\d+[.)]\s|\[[^\]]+\]:)/.test(line)) continue;
+    const text = line
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[*_`]+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (text.length >= 24) return text;
+  }
+  return '';
+}
+
+const MODULE_MANIFESTS = ['package.json', 'composer.json'];
+const MODULE_READMES = ['README.md', 'readme.md', 'Readme.md', 'README.MD', 'readme.txt'];
+
+async function readModuleFacts(dir, slug) {
+  let summary = '';
+  let version = '';
+  for (const manifest of MODULE_MANIFESTS) {
+    let parsed;
+    try {
+      parsed = JSON.parse(await readFileSafe(path.join(dir, manifest)));
+    } catch {
+      continue;
+    }
+    if (!parsed || typeof parsed !== 'object') continue;
+    if (!summary && typeof parsed.description === 'string') summary = parsed.description;
+    if (!version && typeof parsed.version === 'string') version = parsed.version;
+    if (summary && version) break;
+  }
+  let readme = '';
+  for (const name of MODULE_READMES) {
+    readme = await readFileSafe(path.join(dir, name));
+    if (readme) break;
+  }
+  return {
+    label: moduleTitle(readme, slug),
+    summary: truncate(summary || readmeLead(readme) || ''),
+    version,
+  };
+}
+
+/**
+ * Every valid subdirectory of `folder` as a node. The CI sparse checkout only
+ * materialises the README/manifest of each addon/example, so the labels and
+ * summaries come from those files; a directory without them still gets a node.
+ */
+async function collectModules(repoDir, folder, type) {
+  const root = path.join(repoDir, folder);
+  const nodes = [];
+  for (const entry of await readDirSafe(root)) {
+    if (!entry.isDirectory() || !SAFE_SLUG_RE.test(entry.name)) continue;
+    const facts = await readModuleFacts(path.join(root, entry.name), entry.name);
+    nodes.push({
+      id: nodeId(type, entry.name),
+      type,
+      label: facts.label,
+      summary: facts.summary,
+      path: `${folder}/${entry.name}`,
+      ...(facts.version ? { metrics: { version: facts.version } } : {}),
+    });
+  }
+  nodes.sort((a, b) => (a.id < b.id ? -1 : 1));
+  return nodes;
+}
+
+/** Addon directories under `addons/` (the Pro addon included). */
+export function collectAddons(repoDir) {
+  return collectModules(repoDir, 'addons', 'addon');
+}
+
+/** Example apps under `examples/`. */
+export function collectExamples(repoDir) {
+  return collectModules(repoDir, 'examples', 'example');
 }
 
 /**
@@ -517,4 +782,106 @@ export function statsForPath(history, nodePath) {
 
 export function isoFromUnix(ts) {
   return ts ? new Date(ts * 1000).toISOString() : undefined;
+}
+
+/**
+ * Birth date of every path in the repository's full history: the earliest
+ * commit that *added* it (`--diff-filter=A --no-renames`, so only commits and
+ * trees are read — never blob content, which is what a partial clone would
+ * fetch one by one). `dirs` aggregates the minimum over each directory prefix.
+ *
+ * A shallow clone's boundary commit is not a birth: whatever it introduced is
+ * excluded rather than reported as created on the boundary date.
+ */
+export async function collectBirthDates(repoDir, { timeoutMs = GIT_HISTORY_TIMEOUT_MS } = {}) {
+  const result = { files: new Map(), dirs: new Map(), shallow: false };
+  const git = async (args, timeout) =>
+    (await execFileAsync('git', ['-C', repoDir, ...args], { maxBuffer: 128 * 1024 * 1024, timeout })).stdout || '';
+
+  let shallow = false;
+  try {
+    shallow = (await git(['rev-parse', '--is-shallow-repository'], 10000)).trim() === 'true';
+  } catch {
+    return result;
+  }
+  result.shallow = shallow;
+
+  const boundary = new Set();
+  if (shallow) {
+    try {
+      const roots = await git(['rev-list', '--max-parents=0', '--timestamp', 'HEAD'], 30000);
+      for (const line of roots.split('\n')) {
+        const ts = Number(line.trim().split(/\s+/)[0]);
+        if (Number.isFinite(ts) && ts > 0) boundary.add(ts);
+      }
+    } catch {
+      // No roots means we cannot tell a birth from the boundary: trust nothing.
+      return result;
+    }
+  }
+
+  let stdout = '';
+  try {
+    stdout = await git(
+      [
+        '-c',
+        'core.quotepath=false',
+        'log',
+        '--diff-filter=A',
+        // Same reason as collectGitHistory: rename detection would read blobs.
+        '--no-renames',
+        '--format=C%ct',
+        '--name-only',
+      ],
+      timeoutMs
+    );
+  } catch {
+    return result;
+  }
+
+  const ancestorCache = new Map();
+  const ancestors = (filePath) => {
+    if (ancestorCache.has(filePath)) return ancestorCache.get(filePath);
+    const parts = filePath.split('/');
+    const list = [];
+    for (let i = 1; i < parts.length; i++) list.push(parts.slice(0, i).join('/'));
+    ancestorCache.set(filePath, list);
+    return list;
+  };
+
+  let current = 0;
+  for (const line of stdout.split('\n')) {
+    if (/^C\d+$/.test(line)) {
+      current = Number(line.slice(1));
+      continue;
+    }
+    const filePath = line.trim();
+    if (!filePath || !current) continue;
+    const known = result.files.get(filePath);
+    if (known === undefined || current < known) result.files.set(filePath, current);
+  }
+
+  // Drop boundary additions before aggregating directories, so one boundary
+  // file cannot wipe out the directory's later (real) birth.
+  if (boundary.size) {
+    for (const [key, ts] of [...result.files.entries()]) {
+      if (boundary.has(ts)) result.files.delete(key);
+    }
+  }
+  for (const [filePath, ts] of result.files) {
+    for (const dir of ancestors(filePath)) {
+      const known = result.dirs.get(dir);
+      if (known === undefined || ts < known) result.dirs.set(dir, ts);
+    }
+  }
+  return result;
+}
+
+/** Earliest add timestamp for a node path (exact file first, then its directory). */
+export function birthForPath(births, nodePath) {
+  if (!births || !nodePath) return null;
+  const clean = String(nodePath).replace(/\/+$/, '');
+  if (births.files.has(clean)) return births.files.get(clean);
+  if (births.dirs.has(clean)) return births.dirs.get(clean);
+  return null;
 }

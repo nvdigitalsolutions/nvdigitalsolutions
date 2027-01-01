@@ -19,6 +19,8 @@ export const NODE_TYPES = {
   product: { label: 'Product', icon: 'cube' },
   repo: { label: 'Repository', icon: 'code' },
   toolkit: { label: 'Toolkit', icon: 'grid' },
+  addon: { label: 'Addon', icon: 'grid' },
+  example: { label: 'Example', icon: 'page' },
   skill: { label: 'Skill', icon: 'bulb' },
   agent: { label: 'Agent', icon: 'bot' },
   package: { label: 'Package', icon: 'file' },

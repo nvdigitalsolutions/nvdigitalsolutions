@@ -90,6 +90,9 @@ export function dateRange(graph: Graph, meta: Meta): DateRange {
 		}
 	};
 	for (const node of graph.nodes) {
+		// Repositories predate the work by years (created 2021, pushed since); the
+		// slider tracks when the work items — documents, code, packages — appeared.
+		if (node.type === 'repo') continue;
 		consider(node.created_at);
 		consider(node.updated_at);
 	}
@@ -98,8 +101,9 @@ export function dateRange(graph: Graph, meta: Meta): DateRange {
 	consider(meta.generated_at);
 	if (!Number.isFinite(min)) min = max - 90 * 86400000;
 	if (!Number.isFinite(max)) max = Date.now();
-	// Keep the time machine about the recent era: no more than ~13 months back.
-	const floor = max - 400 * 86400000;
+	// Keep the time machine about the living era: at most ~18 months back, so
+	// the full birth history of the repo fits on the slider.
+	const floor = max - 550 * 86400000;
 	if (min < floor) min = floor;
 	return { min, max };
 }

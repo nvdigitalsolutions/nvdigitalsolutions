@@ -12,6 +12,8 @@ export type NodeType =
 	| 'product'
 	| 'repo'
 	| 'toolkit'
+	| 'addon'
+	| 'example'
 	| 'skill'
 	| 'agent'
 	| 'package'

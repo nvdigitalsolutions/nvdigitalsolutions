@@ -13,8 +13,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 
 import {
+  birthForPath,
+  collectAddons,
   collectAgents,
+  collectBirthDates,
   collectDocAreas,
+  collectExamples,
   collectGitHistory,
   collectListings,
   collectPackages,
@@ -23,9 +27,15 @@ import {
   collectSkills,
   collectToolkits,
   humanize,
+  moduleTitle,
   normalizeStatus,
   parseFrontmatter,
+  parseProposalDate,
+  parseProposalMonth,
   parseToolFile,
+  proposalMetadata,
+  readmeLead,
+  relatedProposalNumbers,
   statsForPath,
   truncate,
   walk,
@@ -33,11 +43,11 @@ import {
 
 const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'mini-repo');
 
-function runGit(cwd, args) {
+function runGit(cwd, args, env = {}) {
   return execFileSync(
     'git',
     ['-C', cwd, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', '-c', 'commit.gpgsign=false', ...args],
-    { stdio: 'pipe' }
+    { stdio: 'pipe', env: { ...process.env, ...env } }
   );
 }
 
@@ -85,15 +95,68 @@ test('normalizeStatus maps proposal status lines to the five keys', () => {
     ['Partially implemented', 'partial'],
     ['In progress', 'in-progress'],
     ['Implementing', 'in-progress'],
+    ['shipping in clusters', 'in-progress'],
     ['Proposed', 'proposed'],
     ['Awaiting review', 'proposed'],
     ['Research', 'proposed'],
+    ['Proposed 2026-11-13. Not implemented.', 'proposed'],
+    ['Draft', 'proposed'],
     ['', 'unknown'],
     ['Deferred (2026)', 'unknown'],
   ];
   for (const [raw, expected] of cases) {
     assert.equal(normalizeStatus(raw), expected, `normalizeStatus(${JSON.stringify(raw)})`);
   }
+});
+
+test('parseProposalDate reads ISO and named dates, rejecting invalid ones', () => {
+  const cases = [
+    ['**Date:** 2026-11-20', '2026-11-20'],
+    ['September 24, 2026', '2026-09-24'],
+    ['24 September 2026', '2026-09-24'],
+    ['2026-13-40', ''],
+    ['Drafted August 2026', ''],
+    ['no date here', ''],
+    ['', ''],
+  ];
+  for (const [raw, expected] of cases) {
+    assert.equal(parseProposalDate(raw), expected, `parseProposalDate(${JSON.stringify(raw)})`);
+  }
+  assert.equal(parseProposalMonth('Drafted August 2026'), '2026-08');
+  assert.equal(parseProposalMonth('2026-08'), '');
+});
+
+test('proposalMetadata reads bold, blockquote and table declarations', () => {
+  const bold = proposalMetadata('# T\n\n- **Status:** Implemented\n- **Date:** 2026-11-20\n');
+  assert.deepEqual(bold, { status: 'Implemented', date: '2026-11-20', month: '' });
+
+  const quote = proposalMetadata('# T\n\n> **Status:** Partially implemented\n> **Created:** 2026-12-20\n');
+  assert.deepEqual(quote, { status: 'Partially implemented', date: '2026-12-20', month: '' });
+
+  const table = proposalMetadata('# T\n\n| Field | Value |\n| --- | --- |\n| **Status** | Proposed |\n| **Introduced** | Drafted August 2026 |\n');
+  assert.deepEqual(table, { status: 'Proposed', date: '', month: '2026-08' });
+
+  const inline = proposalMetadata('# T\n\n> Status: **Implemented** · Date: 2026-10-07\n');
+  assert.equal(inline.status, 'Implemented · Date: 2026-10-07');
+  assert.equal(inline.date, '2026-10-07');
+});
+
+test('relatedProposalNumbers reads only explicit declarations and honours the cap', () => {
+  const known = new Set(['001', '002', '003', '004', '010', '011', '999']);
+  const bodyOnly = '# T\n\nSee [proposal 002](./002-second-proposal-proposal.md) for detail.\n';
+  assert.deepEqual(relatedProposalNumbers(bodyOnly, known), [], 'body links are not relations');
+
+  const declared = [
+    '# T',
+    '',
+    '**Related:** `010-queue.md`, [Proposal 011](./011-other.md)',
+    '> See also: Proposal 001 (first), 003 (third), 004',
+  ].join('\n');
+  assert.deepEqual(relatedProposalNumbers(declared, known), ['010', '011', '001', '003', '004']);
+  assert.deepEqual(relatedProposalNumbers(declared, known, 2), ['010', '011'], 'limit caps the list');
+
+  const unknown = '**Related:** Proposal 777, 002';
+  assert.deepEqual(relatedProposalNumbers(unknown, known), ['002'], 'unknown numbers are ignored');
 });
 
 test('humanize and truncate keep labels readable', () => {
@@ -169,16 +232,16 @@ test('collectDocAreas counts markdown files per docs folder', async () => {
   const areas = await collectDocAreas(FIXTURE);
   assert.deepEqual(areas.map((node) => `${node.id}:${node.metrics.files}`), [
     'doc-area:guides:2',
-    'doc-area:project:4',
+    'doc-area:project:5',
     'doc-area:reference:1',
   ]);
   const files = await walk(path.join(FIXTURE, 'docs'), (name) => name.endsWith('.md'));
-  assert.equal(files.length, 7);
+  assert.equal(files.length, 8);
 });
 
-test('collectProposals groups companion files and links related proposals once', async () => {
+test('collectProposals groups companion files and links only declared relations once', async () => {
   const { nodes, edges } = await collectProposals(FIXTURE);
-  assert.deepEqual(nodes.map((node) => node.id), ['proposal:001', 'proposal:002']);
+  assert.deepEqual(nodes.map((node) => node.id), ['proposal:001', 'proposal:002', 'proposal:003']);
 
   const first = nodes[0];
   assert.equal(first.label, '001 · First fixture proposal');
@@ -190,12 +253,68 @@ test('collectProposals groups companion files and links related proposals once',
   const second = nodes[1];
   assert.equal(second.label, '002 · Second fixture proposal');
   assert.equal(second.status, 'partial');
-  assert.equal(second.created_at, '2026-12-20');
+  assert.equal(second.created_at, '2026-12-20', 'blockquote Created: line is read');
   assert.equal(second.metrics.files, 1);
 
-  assert.equal(edges.length, 1);
-  assert.equal(edges[0].type, 'related_to');
-  assert.deepEqual([edges[0].source, edges[0].target].sort(), ['proposal:001', 'proposal:002']);
+  const third = nodes[2];
+  assert.equal(third.status, 'proposed', 'table Status row is read');
+  assert.equal(third.created_at, undefined, 'month-precision dates never invent a day');
+  assert.equal(third.metrics.introduced, '2026-08');
+
+  assert.deepEqual(
+    edges.map((edge) => `${edge.source}→${edge.target}:${edge.type}`),
+    ['proposal:001→proposal:003:related_to', 'proposal:003→proposal:002:related_to'],
+    'the body link between 001 and 002 adds no edge'
+  );
+});
+
+test('collectAddons and collectExamples read README titles and manifest summaries', async () => {
+  const addons = await collectAddons(FIXTURE);
+  assert.deepEqual(addons, [
+    {
+      id: 'addon:demo-addon',
+      type: 'addon',
+      label: 'Demo Addon',
+      summary: 'Fixture addon described by its manifest.',
+      path: 'addons/demo-addon',
+      metrics: { version: '0.4.0' },
+    },
+    {
+      id: 'addon:pro',
+      type: 'addon',
+      label: 'NV oOS - Pro Add-on',
+      summary: 'Fixture Pro addon whose toolkits live under includes/tools.',
+      path: 'addons/pro',
+    },
+  ]);
+
+  const examples = await collectExamples(FIXTURE);
+  assert.deepEqual(examples, [
+    {
+      id: 'example:demo-example',
+      type: 'example',
+      label: 'examples/demo-example/ — Fixture example',
+      summary: 'A copy-ready fixture example whose summary comes from its README lead.',
+      path: 'examples/demo-example',
+      metrics: { version: '1.0.0' },
+    },
+  ]);
+});
+
+test('moduleTitle and readmeLead clean markdown and skip junk folders', async (t) => {
+  assert.equal(moduleTitle('# NV oOS Blender Worker (Proposal 233 — Track A)\n', 'blender'), 'NV oOS Blender Worker');
+  assert.equal(moduleTitle('# Schedule Anything — Tenant Router (Cloudflare Worker) and more\n', 'x'), 'Schedule Anything — Tenant Router');
+  assert.equal(moduleTitle('', 'my-cool-addon'), 'My Cool Addon');
+  assert.equal(readmeLead('# T\n\n![badge](x)\n\n> quote\n\nA lead paragraph that is long enough to count.\n'), 'A lead paragraph that is long enough to count.');
+
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'nvoos-profile-graph-modules-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(path.join(dir, 'addons', 'good-addon'), { recursive: true });
+  await mkdir(path.join(dir, 'addons', 'broken-addon;C'), { recursive: true });
+  await writeFile(path.join(dir, 'addons', 'good-addon', 'README.md'), '# Good Addon\n');
+  await writeFile(path.join(dir, 'addons', 'broken-addon;C', 'README.md'), '# Junk\n');
+  const addons = await collectAddons(dir);
+  assert.deepEqual(addons.map((node) => node.id), ['addon:good-addon'], 'checkout artifacts are skipped');
 });
 
 test('collectListings reads plugin readme headers', async () => {
@@ -214,6 +333,8 @@ test('collectors tolerate a tree that is missing those folders', async () => {
   assert.deepEqual(await collectProviders(missing), []);
   assert.deepEqual(await collectDocAreas(missing), []);
   assert.deepEqual(await collectListings(missing), []);
+  assert.deepEqual(await collectAddons(missing), []);
+  assert.deepEqual(await collectExamples(missing), []);
   assert.deepEqual(await collectProposals(missing), { nodes: [], edges: [] });
   assert.deepEqual(await collectPackages(missing), { nodes: [], edges: [] });
   const toolkits = await collectToolkits(missing);
@@ -334,4 +455,78 @@ test('collectGitHistory reads a partial clone without lazy blob fetches', async 
   assert.equal(history.window.commits, 2);
   assert.ok(history.files.has('renamed.txt'), 'the new path is recorded');
   assert.ok(history.files.has('a.txt'), 'a rename counts against the old path too');
+});
+
+test('collectBirthDates reads first adds per file and directory from full history', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'nvoos-profile-graph-birth-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const repo = path.join(root, 'repo');
+  await mkdir(repo, { recursive: true });
+  try {
+    runGit(repo, ['init', '--quiet', '-b', 'main']);
+  } catch {
+    t.skip('git is not available');
+    return;
+  }
+  const ts = (date) => Date.parse(date) / 1000;
+  const commit = async (file, date, message) => {
+    await mkdir(path.dirname(path.join(repo, file)), { recursive: true });
+    await writeFile(path.join(repo, file), `# ${message}\n`);
+    runGit(repo, ['add', file]);
+    const stamp = `${date} 12:00:00 +0000`;
+    runGit(repo, ['commit', '--quiet', '-m', message], { GIT_AUTHOR_DATE: stamp, GIT_COMMITTER_DATE: stamp });
+  };
+  await commit('docs/one.md', '2026-01-02', 'one');
+  await commit('docs/sub/two.md', '2026-02-03', 'two');
+  await commit('docs/three.md', '2026-03-04', 'three');
+
+  const births = await collectBirthDates(repo);
+  assert.equal(births.shallow, false);
+  assert.equal(births.files.get('docs/one.md'), ts('2026-01-02T12:00:00Z'));
+  assert.equal(births.files.get('docs/three.md'), ts('2026-03-04T12:00:00Z'));
+  assert.equal(births.dirs.get('docs'), ts('2026-01-02T12:00:00Z'), 'earliest add in the directory wins');
+  assert.equal(births.dirs.get('docs/sub'), ts('2026-02-03T12:00:00Z'));
+  assert.equal(birthForPath(births, 'docs/three.md'), ts('2026-03-04T12:00:00Z'));
+  assert.equal(birthForPath(births, 'docs/sub/'), ts('2026-02-03T12:00:00Z'), 'a trailing slash still hits the directory');
+  assert.equal(birthForPath(births, 'docs/missing.md'), null, 'an unknown path has no birth');
+  assert.equal(birthForPath(births, 'addons/absent'), null);
+  assert.equal(birthForPath(births, ''), null);
+});
+
+test('collectBirthDates excludes a shallow clone boundary instead of guessing', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'nvoos-profile-graph-birth-shallow-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const repo = path.join(root, 'repo');
+  await mkdir(repo, { recursive: true });
+  try {
+    runGit(repo, ['init', '--quiet', '-b', 'main']);
+  } catch {
+    t.skip('git is not available');
+    return;
+  }
+  const ts = (date) => Date.parse(date) / 1000;
+  const commit = async (file, date, message) => {
+    await mkdir(path.dirname(path.join(repo, file)), { recursive: true });
+    await writeFile(path.join(repo, file), `# ${message}\n`);
+    runGit(repo, ['add', file]);
+    const stamp = `${date} 12:00:00 +0000`;
+    runGit(repo, ['commit', '--quiet', '-m', message], { GIT_AUTHOR_DATE: stamp, GIT_COMMITTER_DATE: stamp });
+  };
+  await commit('docs/one.md', '2026-01-02', 'one');
+  await commit('docs/sub/two.md', '2026-02-03', 'two');
+  await commit('docs/three.md', '2026-03-04', 'three');
+
+  const shallow = path.join(root, 'shallow');
+  try {
+    execFileSync('git', ['clone', '--quiet', '--depth', '2', pathToFileURL(repo).href, shallow], { stdio: 'pipe' });
+  } catch (error) {
+    t.skip(`shallow clone fixture unavailable: ${String(error?.message || error).split('\n')[0]}`);
+    return;
+  }
+
+  const births = await collectBirthDates(shallow);
+  assert.equal(births.shallow, true);
+  assert.equal(births.files.get('docs/three.md'), ts('2026-03-04T12:00:00Z'), 'adds after the boundary keep their date');
+  assert.equal(births.files.has('docs/sub/two.md'), false, 'boundary additions are excluded, not dated on the boundary');
+  assert.equal(births.dirs.get('docs'), ts('2026-03-04T12:00:00Z'), 'directory birth ignores the boundary file');
 });
