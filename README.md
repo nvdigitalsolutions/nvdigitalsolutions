@@ -42,7 +42,7 @@ It's built for the people we know best: independent developers, small agencies, 
 
 ![NV oOS request flow — you → WordPress or Laravel → chat, ACP and MCP endpoint → provider router → 19 model providers; tool registry (1,632 tools) → your data and external APIs](assets/graph/2027-01-02/flow.svg)
 
-<sub>Rebuilt 2027-01-02 02:31 UTC with the living graph · every number measured from the repository</sub>
+<sub>Rebuilt 2027-01-02 02:41 UTC with the living graph · every number measured from the repository</sub>
 
 </div>
 <!-- nvoos-flow:end -->
@@ -60,7 +60,7 @@ Also in the workshop: **Cognition** (local-first dictation and screen OCR, Rust 
 
 **[Explore the live graph →](https://nvdigitalsolutions.github.io/nvdigitalsolutions/)**
 
-<sub>Rebuilt 2027-01-02 02:31 UTC from <code>nvdigitalsolutions/mcp-ai-wpoos@d82bb04</code> · daily rebuilds ~06:00 UTC</sub>
+<sub>Rebuilt 2027-01-02 02:41 UTC from <code>nvdigitalsolutions/mcp-ai-wpoos@d82bb04</code> · daily rebuilds ~06:00 UTC</sub>
 
 </div>
 <!-- nvoos-graph:end -->

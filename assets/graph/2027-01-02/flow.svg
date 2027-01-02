@@ -4,20 +4,20 @@
   <desc>Request flow through NV oOS: you → WordPress or Laravel → chat, ACP and MCP endpoint → provider router → 19 model providers; the endpoint also reaches a tool registry of 1,632 tools across 58 toolkits, which reaches your data and external APIs. Rebuilt 2027-01-02.</desc>
   <defs>
     <radialGradient id="nf-bg" cx="62%" cy="30%" r="85%">
-      <stop offset="0%" stop-color="#1c1c33"/>
-      <stop offset="55%" stop-color="#13131f"/>
-      <stop offset="100%" stop-color="#0c0c14"/>
+      <stop offset="0%" stop-color="#1b4642"/>
+      <stop offset="55%" stop-color="#0f2829"/>
+      <stop offset="100%" stop-color="#071416"/>
     </radialGradient>
     <linearGradient id="nf-node-fill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1d1d3a"/>
-      <stop offset="100%" stop-color="#141428"/>
+      <stop offset="0%" stop-color="#17393a"/>
+      <stop offset="100%" stop-color="#0e2325"/>
     </linearGradient>
     <radialGradient id="nf-hub" cx="50%" cy="50%" r="50%">
       <stop offset="0%" stop-color="#9d7fe8" stop-opacity="0.16"/>
       <stop offset="100%" stop-color="#9d7fe8" stop-opacity="0"/>
     </radialGradient>
     <pattern id="nf-grid" width="26" height="26" patternUnits="userSpaceOnUse">
-      <circle cx="1" cy="1" r="1" fill="#7c9ff2" fill-opacity="0.08"/>
+      <circle cx="1" cy="1" r="1" fill="#5ec7b4" fill-opacity="0.08"/>
     </pattern>
     <marker id="nf-arrow-0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 9 5 L 0 9 z" fill="#56b4e9" fill-opacity="0.85"/></marker><marker id="nf-arrow-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 9 5 L 0 9 z" fill="#9d7fe8" fill-opacity="0.85"/></marker><marker id="nf-arrow-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 9 5 L 0 9 z" fill="#76b7b2" fill-opacity="0.85"/></marker><marker id="nf-arrow-3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 9 5 L 0 9 z" fill="#e69f00" fill-opacity="0.85"/></marker><marker id="nf-arrow-4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 9 5 L 0 9 z" fill="#009e73" fill-opacity="0.85"/></marker><marker id="nf-arrow-5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 9 5 L 0 9 z" fill="#cc79a7" fill-opacity="0.85"/></marker>
     <style>

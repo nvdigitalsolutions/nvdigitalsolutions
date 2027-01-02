@@ -4,9 +4,9 @@
   <desc>Living knowledge graph of NV Digital Solutions: 1,632 tools, 103 skills, 224 proposals, 30 packages, 58 toolkits, 37 addons, 21 examples, 2,529 documentation files. Rebuilt 2027-01-02.</desc>
   <defs>
     <radialGradient id="ng-bg" cx="68%" cy="38%" r="82%">
-      <stop offset="0%" stop-color="#1c1c33"/>
-      <stop offset="55%" stop-color="#13131f"/>
-      <stop offset="100%" stop-color="#0c0c14"/>
+      <stop offset="0%" stop-color="#1b4642"/>
+      <stop offset="55%" stop-color="#0f2829"/>
+      <stop offset="100%" stop-color="#071416"/>
     </radialGradient>
     <style>
   .ng-font { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
