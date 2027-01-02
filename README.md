@@ -37,16 +37,15 @@ The free part is free. The paid part pays for the work. That's it.
 
 It's built for the people we know best: independent developers, small agencies, and owners running a business from a shared hosting account with no DevOps team.
 
-```mermaid
-flowchart LR
-    U[You] --> S[WordPress or Laravel]
-    S --> C[Chat + ACP + MCP endpoint]
-    C --> R[Provider router]
-    R --> P[18 model providers]
-    C --> T[Tool registry]
-    T --> D[Your data]
-    T --> X[External APIs]
-```
+<!-- nvoos-flow:start -->
+<div align="center">
+
+![NV oOS request flow — you → WordPress or Laravel → chat, ACP and MCP endpoint → provider router → 19 model providers; tool registry (1,632 tools) → your data and external APIs](assets/graph/2027-01-02/flow.svg)
+
+<sub>Rebuilt 2027-01-02 02:31 UTC with the living graph · every number measured from the repository</sub>
+
+</div>
+<!-- nvoos-flow:end -->
 
 **The stack, honestly:** PHP 8.1+ · WordPress 6.x · Laravel 12 / Octane · TypeScript · React · Astro · Tailwind · Rust / Tauri · MySQL / MariaDB · Redis · Docker · Cloudways · GitHub Actions · MCP 2026-07-28
 
@@ -57,11 +56,11 @@ Also in the workshop: **Cognition** (local-first dictation and screen OCR, Rust 
 <!-- nvoos-graph:start -->
 <div align="center">
 
-![NV oOS living graph — 1,632 tools, 103 skills, 223 proposals, 30 packages, 58 toolkits, 37 addons, 20 examples, 2,527 docs](assets/graph/2027-01-01/ecosystem.svg)
+![NV oOS living graph — 1,632 tools, 103 skills, 224 proposals, 30 packages, 58 toolkits, 37 addons, 21 examples, 2,529 docs](assets/graph/2027-01-02/ecosystem.svg)
 
 **[Explore the live graph →](https://nvdigitalsolutions.github.io/nvdigitalsolutions/)**
 
-<sub>Rebuilt 2027-01-01 16:00 UTC from <code>nvdigitalsolutions/mcp-ai-wpoos@a23c9ad</code> · daily rebuilds ~06:00 UTC</sub>
+<sub>Rebuilt 2027-01-02 02:31 UTC from <code>nvdigitalsolutions/mcp-ai-wpoos@d82bb04</code> · daily rebuilds ~06:00 UTC</sub>
 
 </div>
 <!-- nvoos-graph:end -->
