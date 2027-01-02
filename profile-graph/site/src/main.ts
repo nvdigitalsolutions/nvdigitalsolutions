@@ -15,10 +15,11 @@ import type cytoscape from 'cytoscape';
 import { buildCsv, buildGraphml, createMinimap, dateRange, edgeIdsAlong, matchNodes, shortestPath } from './controls';
 import { loadAll } from './data';
 import { createExplorer, type Explorer, type LayoutMode } from './graph';
+import type { NudgeDirection, Scene3DHandle, Scene3DLink, Scene3DNode, Scene3DSnapshot } from './graph3d';
 import { createTableView, renderDrawer, renderFresh, renderLegend, renderPulse, renderSinceLastVisit, renderStats, typeLabel } from './panels';
 import { BASIS_OPTIONS, LABEL_MODES, themeTokens, typeColor, type LabelMode } from './theme';
 import type { Basis, GraphNode, VisualConfig } from './types';
-import { debounce, download, el, prefersReducedMotion } from './util';
+import { debounce, download, el, prefersReducedMotion, webglAvailable } from './util';
 
 interface ViewPreset {
 	id: string;
@@ -58,7 +59,7 @@ const VIEWS: ViewPreset[] = [
 	{ id: 'packages', label: 'Packages', types: ['package', 'provider', 'toolkit'], basis: 'type' },
 	{ id: 'docs', label: 'Docs', types: ['doc-area', 'repo'], basis: 'type' },
 	{ id: 'addons', label: 'Addons & examples', types: ['addon', 'example', 'product', 'repo'], basis: 'type' },
-	{ id: 'everything', label: 'Everything', types: [...ALL_TYPES], basis: 'community' },
+	{ id: 'everything', label: 'Everything', types: [...ALL_TYPES], basis: 'type' },
 ];
 
 const LAYOUT_OPTIONS: { id: LayoutMode; label: string; hint: string }[] = [
@@ -113,6 +114,7 @@ interface State {
 	labels: LabelMode;
 	wing: string;
 	room: string;
+	dim3d: boolean;
 }
 
 function must<T extends HTMLElement>(id: string): T {
@@ -203,6 +205,7 @@ async function boot(): Promise<void> {
 		labels: requestedLabels,
 		wing: wingSlugs.has(requestedWing) ? requestedWing : 'all',
 		room: roomSlugs.has(requestedRoom) ? requestedRoom : 'all',
+		dim3d: params.get('dim') === '3d',
 	};
 
 	// ── Explorer ─────────────────────────────────────────────────────────
@@ -236,6 +239,7 @@ async function boot(): Promise<void> {
 		button.addEventListener('click', () => {
 			state.basis = option.id;
 			explorer.applyBasis(state.basis);
+			syncScene3D(true);
 			syncChips();
 			writeHash();
 		});
@@ -415,6 +419,7 @@ async function boot(): Promise<void> {
 		button.addEventListener('click', () => {
 			state.labels = option.id;
 			explorer.applyLabelMode(state.labels);
+			scheduleScene3D();
 			syncChips();
 			writeHash();
 		});
@@ -428,7 +433,11 @@ async function boot(): Promise<void> {
 		scaleOut.textContent = `${state.nodeScale.toFixed(1)}×`;
 		scaleSlider.setAttribute('aria-valuetext', `${state.nodeScale.toFixed(1)} times`);
 		const option = LAYOUT_OPTIONS.find((item) => item.id === state.layout);
-		layoutHint.textContent = option ? option.hint : '';
+		layoutHint.textContent = state.dim3d
+			? `3D view — ${state.layout === 'map' ? 'Map keeps the builder positions, one depth floor per wing' : 'Clusters runs the 3D force layout'}. Drag to orbit, scroll to zoom, right-drag to pan.`
+			: option
+				? option.hint
+				: '';
 	}
 
 	const runLayoutDebounced = debounce(() => {
@@ -442,6 +451,7 @@ async function boot(): Promise<void> {
 		} else {
 			runLayoutDebounced();
 		}
+		scheduleScene3D();
 	}
 
 	spreadSlider.addEventListener('input', () => {
@@ -453,6 +463,7 @@ async function boot(): Promise<void> {
 	scaleSlider.addEventListener('input', () => {
 		state.nodeScale = clamp(Number(scaleSlider.value) / 100, SCALE_MIN, SCALE_MAX);
 		explorer.applySizeScale(state.nodeScale);
+		scheduleScene3D();
 		syncLayoutReadout();
 		writeHash();
 	});
@@ -507,6 +518,7 @@ async function boot(): Promise<void> {
 		}
 		for (const [id, button] of layoutButtons) button.setAttribute('aria-pressed', state.layout === id ? 'true' : 'false');
 		for (const [id, button] of labelButtons) button.setAttribute('aria-pressed', state.labels === id ? 'true' : 'false');
+		dimButton.setAttribute('aria-pressed', state.dim3d ? 'true' : 'false');
 		populatePalace();
 		wingSelect.value = state.wing;
 		roomSelect.value = state.room;
@@ -563,8 +575,14 @@ async function boot(): Promise<void> {
 
 	let currentVisible = new Set<string>();
 
-	function fitVisible(): void {
-		if (currentVisible.size) explorer.fit(currentVisible);
+	function fitVisible(animate = false): void {
+		if (state.dim3d) {
+			syncScene3D(true);
+			if (animate) scene3d?.recenter(!prefersReducedMotion());
+			else scene3d?.fit(!prefersReducedMotion());
+			return;
+		}
+		if (currentVisible.size) explorer.fit(currentVisible, animate);
 	}
 
 	// ── Path finder ──────────────────────────────────────────────────────
@@ -575,6 +593,7 @@ async function boot(): Promise<void> {
 	function clearPath(): void {
 		explorer.clearPath();
 		pathResult.textContent = '';
+		scheduleScene3D();
 	}
 
 	function resolveNode(text: string): GraphNode | null {
@@ -611,7 +630,9 @@ async function boot(): Promise<void> {
 		pathResult.textContent = `${path.length - 1} hop${path.length - 1 === 1 ? '' : 's'}: ${path
 			.map((id) => lookup.get(id)?.label || id)
 			.join(' → ')}`;
-		explorer.focus(from.id);
+		scheduleScene3D();
+		if (state.dim3d) scene3d?.focus(from.id, !prefersReducedMotion());
+		else explorer.focus(from.id);
 	}
 
 	pathA.addEventListener('keydown', (event) => {
@@ -655,6 +676,7 @@ async function boot(): Promise<void> {
 				metrics: { slug: tool.slug },
 				x: baseX + Math.cos(angle) * ring,
 				y: baseY + Math.sin(angle) * ring,
+				z: parent && Number.isFinite(parent.z) ? parent.z : 0,
 			};
 			toolNodes.set(id, node);
 			lookup.set(id, node);
@@ -719,11 +741,57 @@ async function boot(): Promise<void> {
 		refresh();
 		if (state.selected) {
 			const node = lookup.get(state.selected);
-			if (node) renderDrawer(must('drawer'), node, drawerContext());
+			if (node) {
+				const drawer = must('drawer');
+				const hadFocus = drawer.contains(document.activeElement);
+				renderDrawer(drawer, node, drawerContext());
+				// The toggle button was replaced: put keyboard focus back on the new one.
+				if (hadFocus) drawer.querySelector<HTMLButtonElement>('[data-drawer-action="toggle-tools"]')?.focus();
+			}
 		}
 	}
 
 	// ── Detail drawer ────────────────────────────────────────────────────
+	/** Make a node the focal point: 3D turns the orbit to it, 2D centres the viewport. */
+	function centreNode(id: string): void {
+		const label = lookup.get(id)?.label || id;
+		if (state.dim3d) {
+			if (!scene3d) return;
+			scene3d.recentreOn(id, !prefersReducedMotion());
+		} else {
+			explorer.focus(id);
+		}
+		announce(`Centred on ${label}`);
+	}
+
+	/** 3D only: move the selected ball in the view plane without dragging. */
+	function nudgeNode(id: string, direction: NudgeDirection, big: boolean): void {
+		if (!state.dim3d || !scene3d) return;
+		scene3d.nudge(id, direction, big);
+		announce(`Moved ${lookup.get(id)?.label || id} ${direction}`);
+	}
+
+	let drawerFocusReturn: HTMLElement | null = null;
+
+	/**
+	 * Move focus to the drawer's primary action (the recentre button, else the
+	 * close button) and remember where to return it when the drawer closes, so a
+	 * keyboard visitor reaches the focal actions in one Enter and gets focus back
+	 * on Escape.
+	 */
+	function focusDrawerAction(): void {
+		const drawer = must('drawer');
+		const target =
+			drawer.querySelector<HTMLButtonElement>('.drawer-actions button') ||
+			drawer.querySelector<HTMLButtonElement>('button');
+		if (!target) return;
+		const active = document.activeElement;
+		if (active instanceof HTMLElement && active !== document.body && !drawer.contains(active)) {
+			drawerFocusReturn = active;
+		}
+		target.focus();
+	}
+
 	function drawerContext() {
 		return {
 			meta,
@@ -731,26 +799,38 @@ async function boot(): Promise<void> {
 			adjacency: explorer.adjacency,
 			nodesById: lookup,
 			expanded: new Set(expandedTools.keys()),
-			onSelect: (id: string) => selectNode(id, true),
+			onSelect: (id: string) => selectNode(id, true, true),
 			onClose: () => selectNode(null),
 			onToggleTools: (id: string) => toggleTools(id),
+			onRecentre: centreNode,
+			onNudge: state.dim3d ? nudgeNode : undefined,
 		};
 	}
 
-	function selectNode(id: string | null, focus = false): void {
+	function selectNode(id: string | null, focus = false, moveFocusIntoDrawer = false): void {
 		state.selected = id;
 		explorer.select(id);
+		syncScene3D(true);
 		const drawer = must('drawer');
+		const active = document.activeElement;
+		const focusWasInDrawer = active instanceof HTMLElement && drawer.contains(active);
 		if (!id) {
 			drawer.hidden = true;
 			drawer.replaceChildren();
+			const back = drawerFocusReturn;
+			drawerFocusReturn = null;
+			if (focusWasInDrawer && back && back.isConnected) back.focus();
 			writeHash();
 			return;
 		}
 		const node = lookup.get(id);
 		if (node) {
 			renderDrawer(drawer, node, drawerContext());
-			if (focus) explorer.focus(id);
+			if (moveFocusIntoDrawer) focusDrawerAction();
+			if (focus) {
+				if (state.dim3d) scene3d?.focus(id, !prefersReducedMotion());
+				else explorer.focus(id);
+			}
 		}
 		if (focus) {
 			announce(`${node ? node.label : id} selected`);
@@ -773,12 +853,14 @@ async function boot(): Promise<void> {
 		if (!query) {
 			explorer.applyMatches(null);
 			searchMeta.textContent = '';
+			scheduleScene3D();
 			return;
 		}
 		const matches = matchNodes(graph.nodes, query);
 		const visibleMatches = new Set([...matches].filter((id) => currentVisible.has(id)));
 		explorer.applyMatches(visibleMatches);
 		searchMeta.textContent = `${visibleMatches.size} match${visibleMatches.size === 1 ? '' : 'es'}${visibleMatches.size ? ' — Enter opens the first' : ''}`;
+		scheduleScene3D();
 	}
 
 	const applySearchDebounced = debounce(applySearch, 140);
@@ -798,7 +880,7 @@ async function boot(): Promise<void> {
 	const table = createTableView(must('table-wrap'), must('table-count'));
 	const refreshTable = debounce(() => {
 		const visibleNodes = graph.nodes.filter((node) => currentVisible.has(node.id));
-		table.update(visibleNodes, (id) => selectNode(id, true));
+		table.update(visibleNodes, (id, viaKeyboard) => selectNode(id, true, viaKeyboard));
 	}, 250);
 
 	function refresh(): void {
@@ -814,6 +896,7 @@ async function boot(): Promise<void> {
 		updateRelationMeta();
 		timeOut.textContent = timeLabel();
 		writeHash();
+		scheduleScene3D();
 	}
 
 	function sameHiddenAsDefault(): boolean {
@@ -839,6 +922,7 @@ async function boot(): Promise<void> {
 		if (Math.abs(state.spread - 1) > 0.0001) next.set('sp', state.spread.toFixed(2));
 		if (Math.abs(state.nodeScale - 1) > 0.0001) next.set('ns', state.nodeScale.toFixed(2));
 		if (state.labels !== 'auto') next.set('lbl', state.labels);
+		if (state.dim3d) next.set('dim', '3d');
 		const hash = next.toString();
 		const url = hash ? `#${hash}` : `${location.pathname}${location.search}`;
 		window.history.replaceState(null, '', url);
@@ -917,6 +1001,7 @@ async function boot(): Promise<void> {
 		tourTimer = 0;
 		cy.$('.cg-tour').removeClass('cg-tour');
 		tourButton.setAttribute('aria-pressed', 'false');
+		scheduleScene3D();
 	}
 
 	function startTour(): void {
@@ -941,7 +1026,12 @@ async function boot(): Promise<void> {
 			if (ele.empty()) return;
 			cy.$('.cg-tour').removeClass('cg-tour');
 			ele.addClass('cg-tour');
-			explorer.focus(id, 1.2);
+			if (state.dim3d) {
+				scene3d?.focus(id, !prefersReducedMotion());
+				syncScene3D(true);
+			} else {
+				explorer.focus(id, 1.2);
+			}
 			toast(`Tour: ${lookup.get(id)?.label || id}`);
 		};
 		step();
@@ -972,6 +1062,175 @@ async function boot(): Promise<void> {
 
 	lensButton.addEventListener('click', () => toggleLens());
 
+	// ── 3D view (opt-in, lazy-loaded WebGL scene) ───────────────────────
+	const sceneContainer = must<HTMLDivElement>('scene3d');
+	const dimButton = must<HTMLButtonElement>('dim-3d');
+	let scene3d: Scene3DHandle | null = null;
+	let scene3dBusy = false;
+
+	/**
+	 * Snapshot of what the 2D explorer currently shows: visible nodes/links, the
+	 * active colour/size values and the search/path highlights, read back from
+	 * the Cytoscape element data and classes so both views can never disagree.
+	 */
+	function buildSceneSnapshot(): Scene3DSnapshot {
+		const nodes: Scene3DNode[] = [];
+		const links: Scene3DLink[] = [];
+		const present = new Set<string>();
+		const labelMode = state.labels;
+		cy.nodes().forEach((ele) => {
+			if (ele.hasClass('cg-hidden')) return;
+			const id = ele.id();
+			const data = ele.data();
+			const node = lookup.get(id);
+			const degree = Number(data.degree) || 0;
+			const type = String(data.type || '');
+			const key = type === 'studio' || type === 'product' || degree >= 80;
+			const path = ele.hasClass('path') || ele.hasClass('cg-tour');
+			const selected = state.selected === id;
+			// Anchors are labelled at every zoom depth; the rest are revealed by the
+			// 3D zoom-depth bands (see graph3d.ts) under the Auto/All label modes.
+			const label3d = key || path || selected || (labelMode === 'auto' && ele.hasClass('match'));
+			present.add(id);
+			nodes.push({
+				id,
+				label: String(data.label || id),
+				type,
+				degree,
+				links: 0,
+				community: String(data.community || 'c1'),
+				color: String(data.color || tokens.muted),
+				size: Math.max(4, Number(data.size) || 14),
+				x: node && Number.isFinite(node.x) ? node.x : 0,
+				y: node && Number.isFinite(node.y) ? node.y : 0,
+				z: node && Number.isFinite(node.z) ? (node.z as number) : 0,
+				label3d,
+				dim: ele.hasClass('faded'),
+				path,
+			});
+		});
+		cy.edges().forEach((ele) => {
+			if (ele.hasClass('cg-rel-hidden') || ele.hasClass('cg-hidden')) return;
+			const source = String(ele.data('source'));
+			const target = String(ele.data('target'));
+			if (!present.has(source) || !present.has(target)) return;
+			const path = ele.hasClass('path');
+			const dim = ele.hasClass('faded');
+			links.push({
+				id: ele.id(),
+				source,
+				target,
+				relation: String(ele.data('relation') || ''),
+				color: path ? String(tokens.selection) : dim ? String(tokens.muted) : String(ele.data('edgeColor') || tokens.edge),
+				arrow: ele.data('arrow') === 'triangle',
+				path,
+				dim,
+			});
+		});
+		// 3D physics works on the links actually drawn in this view: hidden
+		// relation families must not pull nodes around.
+		const linksById = new Map<string, Scene3DNode>();
+		for (const node of nodes) linksById.set(node.id, node);
+		for (const link of links) {
+			linksById.get(link.source)!.links += 1;
+			linksById.get(link.target)!.links += 1;
+		}
+		return {
+			nodes,
+			links,
+			layout: state.layout === 'map' ? 'map' : 'force',
+			spread: state.spread,
+			labelMode,
+			selected: state.selected,
+			background: String(tokens.canvas),
+			labelColor: String(tokens.node_label || '#e2f2ef'),
+			muted: String(tokens.muted),
+			selection: String(tokens.selection),
+			animate: !prefersReducedMotion(),
+		};
+	}
+
+	const scheduleScene3D = debounce(() => {
+		if (scene3d && state.dim3d) scene3d.update(buildSceneSnapshot());
+	}, 120);
+
+	function syncScene3D(immediate = false): void {
+		if (!scene3d || !state.dim3d) return;
+		if (immediate) scene3d.update(buildSceneSnapshot());
+		else scheduleScene3D();
+	}
+
+	async function setDim3D(on: boolean): Promise<void> {
+		if (on) {
+			if (!scene3d) {
+				if (scene3dBusy) return;
+				if (!webglAvailable()) {
+					toast('3D needs WebGL — this browser or device has it disabled');
+					return;
+				}
+				scene3dBusy = true;
+				try {
+					const module = await import('./graph3d');
+					scene3d = module.createScene3D(sceneContainer, {
+						onSelect: (id) => selectNode(id, false),
+						onGrab: (id) => {
+							if (!id) return;
+							const label = lookup.get(id)?.label || id;
+							toast(`Drag to move “${label}” · click it again to release`);
+						},
+						onContextLost: () => {
+							toast('3D graphics context lost — back to 2D');
+							void setDim3D(false);
+						},
+						onZoom: (ratio) => {
+							if (state.dim3d) setZoomBadge(ratio);
+						},
+					});
+					(window as unknown as Record<string, unknown>).nvoosGraph3D = scene3d;
+				} catch (error) {
+					console.error('3D view failed to load', error);
+					toast('3D view failed to load — staying in 2D');
+					return;
+				} finally {
+					scene3dBusy = false;
+				}
+			}
+			state.dim3d = true;
+			document.body.classList.add('mode-3d');
+			scene3d.resize();
+			scene3d.resume();
+			syncScene3D(true);
+			scene3d.fit(!prefersReducedMotion());
+		} else {
+			state.dim3d = false;
+			document.body.classList.remove('mode-3d');
+			scene3d?.pause();
+			// The 2D stage was hidden: Cytoscape needs a resize and a layout again.
+			explorer.cy.resize();
+			if (state.layout === 'map') {
+				if (Math.abs(state.spread - 1) > 0.0001) explorer.runLayout({ mode: 'map', spread: state.spread });
+				fitVisible();
+			} else {
+				runLayoutDebounced();
+			}
+			if (state.selected) explorer.focus(state.selected);
+		}
+		// The drawer's 3D focal actions only exist while the 3D view is active:
+		// re-render it so they appear (or go) with the view.
+		if (state.selected) {
+			const node = lookup.get(state.selected);
+			if (node) renderDrawer(must('drawer'), node, drawerContext());
+		}
+		syncLayoutReadout();
+		syncChips();
+		refreshZoomBadge();
+		writeHash();
+	}
+
+	dimButton.addEventListener('click', () => {
+		void setDim3D(!state.dim3d);
+	});
+
 	// ── Exports ──────────────────────────────────────────────────────────
 	must('ex-json').addEventListener('click', () => {
 		download('nvoos-graph.json', 'application/json', JSON.stringify({ graph, meta }, null, 2));
@@ -995,6 +1254,43 @@ async function boot(): Promise<void> {
 		cy.pan({ x: cy.width() / 2 - modelX * zoom, y: cy.height() / 2 - modelY * zoom });
 	});
 
+	// ── Zoom & recenter controls (2D Cytoscape viewport, 3D orbit camera) ──
+	const zoomBadge = must<HTMLSpanElement>('zoom-badge');
+	const ZOOM_FACTOR_IN = 1.25;
+	const ZOOM_FACTOR_OUT = 0.8;
+
+	function setZoomBadge(ratio: number): void {
+		const value = Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+		const text = `${Math.max(1, Math.round(value * 100))}%`;
+		if (zoomBadge.textContent !== text) zoomBadge.textContent = text;
+	}
+
+	function refreshZoomBadge(): void {
+		if (state.dim3d) setZoomBadge(scene3d ? scene3d.getZoomRatio() : 1);
+		else setZoomBadge(cy.zoom());
+	}
+
+	function zoomView(factor: number): void {
+		if (state.dim3d) {
+			if (!scene3d) return;
+			scene3d.zoomBy(factor);
+			refreshZoomBadge();
+			return;
+		}
+		const level = Math.min(cy.maxZoom(), Math.max(cy.minZoom(), cy.zoom() * factor));
+		cy.zoom({ level, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
+		refreshZoomBadge();
+	}
+
+	must('zoom-in').addEventListener('click', () => zoomView(ZOOM_FACTOR_IN));
+	must('zoom-out').addEventListener('click', () => zoomView(ZOOM_FACTOR_OUT));
+	must('zoom-fit').addEventListener('click', () => fitVisible(true));
+	// The 2D viewport reports its own pan/zoom (wheel, drag, fit, focus); the
+	// 3D scene reports through its onZoom callback.
+	cy.on('zoom pan', () => {
+		if (!state.dim3d) setZoomBadge(cy.zoom());
+	});
+
 	// ── Keyboard shortcuts ───────────────────────────────────────────────
 	document.addEventListener('keydown', (event) => {
 		const target = event.target as HTMLElement | null;
@@ -1016,6 +1312,28 @@ async function boot(): Promise<void> {
 			if (tourTimer) stopTour();
 			else startTour();
 		}
+		// Centre on the selected node: the same action as the drawer's recentre button.
+		if (event.key === 'c' || event.key === 'C') {
+			if (state.selected) {
+				event.preventDefault();
+				centreNode(state.selected);
+			}
+			return;
+		}
+		if (event.key === '+' || event.key === '=') {
+			event.preventDefault();
+			zoomView(ZOOM_FACTOR_IN);
+			return;
+		}
+		if (event.key === '-' || event.key === '_') {
+			event.preventDefault();
+			zoomView(ZOOM_FACTOR_OUT);
+			return;
+		}
+		if (event.key === '0') {
+			event.preventDefault();
+			fitVisible(true);
+		}
 	});
 
 	// ── Rail toggle (small screens) ──────────────────────────────────────
@@ -1034,6 +1352,10 @@ async function boot(): Promise<void> {
 	window.addEventListener('resize', () => {
 		window.clearTimeout(resizeTimer);
 		resizeTimer = window.setTimeout(() => {
+			if (state.dim3d) {
+				scene3d?.resize();
+				return;
+			}
 			explorer.cy.resize();
 			if (!state.selected && !state.query) fitVisible();
 		}, 150);
@@ -1041,9 +1363,13 @@ async function boot(): Promise<void> {
 
 	// ── Initial paint ────────────────────────────────────────────────────
 	refresh();
+	refreshZoomBadge();
 	syncLayoutReadout();
 	explorer.applySizeScale(state.nodeScale);
-	if (state.layout === 'map') {
+	if (state.dim3d) {
+		// A deep link straight into 3D skips the 2D force layout until it is needed.
+		void setDim3D(true);
+	} else if (state.layout === 'map') {
 		if (Math.abs(state.spread - 1) > 0.0001) explorer.runLayout({ mode: 'map', spread: state.spread });
 		fitVisible();
 	} else {
