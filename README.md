@@ -40,7 +40,7 @@ It's built for the people we know best: independent developers, small agencies, 
 <!-- nvoos-flow:start -->
 <div align="center">
 
-[!NV oOS request flow — you → WordPress or Laravel → chat, ACP and MCP endpoint → provider router → 19 model providers; tool registry (1,632 tools) → your data and external APIs](assets/graph/2027-01-02/flow.svg)
+[![NV oOS request flow — you → WordPress or Laravel → chat, ACP and MCP endpoint → provider router → 19 model providers; tool registry (1,632 tools) → your data and external APIs](assets/graph/2027-01-02/flow.svg)](https://github.com/nvdigitalsolutions/mcp-ai-wpoos "Tip: middle-click or Ctrl/⌘-click to open in a new tab")
 
 <sub>Rebuilt 2027-01-02 11:35 UTC with the living graph · every number measured from the repository</sub>
 
