@@ -53,18 +53,6 @@ The WordPress plugin and the Laravel runtime share one MIT-licensed core — sam
 
 Also in the workshop: **Cognition** (local-first dictation and screen OCR, Rust + Tauri), **Astro Forge** (WordPress to Astro frontend generator), and the **MCP Gateway** (one API key for a fleet of WordPress and Laravel sites).
 
-<!-- nvoos-graph:start -->
-<div align="center">
-
-[![NV oOS living graph — 1,632 tools, 103 skills, 224 proposals, 30 packages, 58 toolkits, 37 addons, 21 examples, 2,529 docs](assets/graph/2027-01-02/ecosystem.svg)](https://nvdigitalsolutions.github.io/nvdigitalsolutions/ "Tip: middle-click or Ctrl/⌘-click to open in a new tab")
-
-**[Explore the live graph →](https://nvdigitalsolutions.github.io/nvdigitalsolutions/ "Tip: middle-click or Ctrl/⌘-click to open in a new tab")**
-
-<sub>Rebuilt 2027-01-02 11:35 UTC from <code>nvdigitalsolutions/mcp-ai-wpoos@d82bb04</code> · daily rebuilds ~06:00 UTC</sub>
-
-</div>
-<!-- nvoos-graph:end -->
-
 ## A strange portfolio
 
 A jewellery store in Montego Bay that's been in the family for decades. A herb house in Kingston. A rooftop bar in Colombo. A school. A marine biologist. A bakery in Melbourne. A curtain shop in Perth. A truck company, a roof plumber, a cabinet maker.
@@ -83,3 +71,15 @@ If you're a small business owner who's been told AI isn't for you: bring the pro
 
 **Walk good.**
 *Travel well. Stay safe. Come back soon.*
+
+<!-- nvoos-graph:start -->
+<div align="center">
+
+[![NV oOS living graph — 1,632 tools, 103 skills, 224 proposals, 30 packages, 58 toolkits, 37 addons, 21 examples, 2,529 docs](assets/graph/2027-01-02/ecosystem.svg)](https://nvdigitalsolutions.github.io/nvdigitalsolutions/ "Tip: middle-click or Ctrl/⌘-click to open in a new tab")
+
+**[Explore the live graph →](https://nvdigitalsolutions.github.io/nvdigitalsolutions/ "Tip: middle-click or Ctrl/⌘-click to open in a new tab")**
+
+<sub>Rebuilt 2027-01-02 11:35 UTC from <code>nvdigitalsolutions/mcp-ai-wpoos@d82bb04</code> · daily rebuilds ~06:00 UTC</sub>
+
+</div>
+<!-- nvoos-graph:end -->
