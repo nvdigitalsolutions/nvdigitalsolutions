@@ -47,7 +47,7 @@ It's built for the people we know best: independent developers, small agencies, 
 </div>
 <!-- nvoos-flow:end -->
 
-**The stack, honestly:** PHP 8.1+ · WordPress 6.x · Laravel 12 / Octane · TypeScript · React · Astro · Tailwind · Rust / Tauri · MySQL / MariaDB · Redis · Docker · Cloudways · GitHub Actions · MCP 2026-07-28
+**The stack:** PHP 8.1+ · WordPress 6.x · Laravel 12 / Octane · TypeScript · React · Astro · Tailwind · Rust / Tauri · MySQL / MariaDB · Redis · Docker · Cloudways · GitHub Actions · MCP 2026-07-28
 
 The WordPress plugin and the Laravel runtime share one MIT-licensed core — same contracts, same tool registry, same provider router. The base plugin is GPL-3.0-or-later; the Laravel runtime is proprietary, and a CI boundary check keeps the licences from leaking into each other.
 
