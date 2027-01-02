@@ -42,7 +42,7 @@ It's built for the people we know best: independent developers, small agencies, 
 
 ![NV oOS request flow — you → WordPress or Laravel → chat, ACP and MCP endpoint → provider router → 19 model providers; tool registry (1,632 tools) → your data and external APIs](assets/graph/2027-01-02/flow.svg)
 
-<sub>Rebuilt 2027-01-02 11:07 UTC with the living graph · every number measured from the repository</sub>
+<sub>Rebuilt 2027-01-02 11:14 UTC with the living graph · every number measured from the repository</sub>
 
 </div>
 <!-- nvoos-flow:end -->
@@ -56,11 +56,11 @@ Also in the workshop: **Cognition** (local-first dictation and screen OCR, Rust 
 <!-- nvoos-graph:start -->
 <div align="center">
 
-![NV oOS living graph — 1,632 tools, 103 skills, 224 proposals, 30 packages, 58 toolkits, 37 addons, 21 examples, 2,529 docs](assets/graph/2027-01-02/ecosystem.svg)
+[![NV oOS living graph — 1,632 tools, 103 skills, 224 proposals, 30 packages, 58 toolkits, 37 addons, 21 examples, 2,529 docs](assets/graph/2027-01-02/ecosystem.svg)](https://nvdigitalsolutions.github.io/nvdigitalsolutions/ "Tip: middle-click or Ctrl/⌘-click to open in a new tab")
 
 **[Explore the live graph →](https://nvdigitalsolutions.github.io/nvdigitalsolutions/ "Tip: middle-click or Ctrl/⌘-click to open in a new tab")**
 
-<sub>Rebuilt 2027-01-02 11:07 UTC from <code>nvdigitalsolutions/mcp-ai-wpoos@d82bb04</code> · daily rebuilds ~06:00 UTC</sub>
+<sub>Rebuilt 2027-01-02 11:14 UTC from <code>nvdigitalsolutions/mcp-ai-wpoos@d82bb04</code> · daily rebuilds ~06:00 UTC</sub>
 
 </div>
 <!-- nvoos-graph:end -->
